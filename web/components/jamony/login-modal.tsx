@@ -744,14 +744,10 @@ export function LoginModal({ embedded = false }: { embedded?: boolean }) {
                   <label className={labelCls} style={{ color: "#9A9A9A" }}>
                     密码
                   </label>
-                  <div className="flex items-center gap-3">
-                    <button type="button" className="text-xs" style={{ color: "#00AAFF" }} onClick={() => switchMode("forgot")}>
-                      忘记密码?
-                    </button>
-                    <button type="button" className="text-xs" style={{ color: "#00AAFF" }} onClick={() => switchMode("recovery")}>
-                      紧急恢复
-                    </button>
-                  </div>
+                  {/* 1129(欢哥): 紧急恢复迁往卡片底部——原与「忘记密码?」同行同色同字号,被读成一句话致误点 */}
+                  <button type="button" className="text-xs" style={{ color: "#00AAFF" }} onClick={() => switchMode("forgot")}>
+                    忘记密码?
+                  </button>
                 </div>
                 <input
                   type="password"
@@ -781,6 +777,13 @@ export function LoginModal({ embedded = false }: { embedded?: boolean }) {
                   立即免费注册
                 </button>
                 （使用手机号验证码，注册后自动登录）
+                {/* 1129(欢哥定稿): 紧急恢复入口迁到卡片底部——灰字说明+链接(与上一行同款),离开密码行不再被读成「忘记密码?紧急恢复」;顺手项不做(不熵增) */}
+                <span className="mt-1.5 block">
+                  账号手机号被他人换绑？
+                  <button type="button" className="font-medium underline-offset-2 hover:underline" style={{ color: "#00AAFF" }} onClick={() => switchMode("recovery")}>
+                    紧急恢复
+                  </button>
+                </span>
               </p>
             </form>
           </>
