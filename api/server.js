@@ -200,7 +200,9 @@ async function getRoomIdByCode(code) {
   return r.rows.length > 0 ? r.rows[0].id : null
 }
 
-// ========== 频率限制（内存计数器，内测期够用；公测可换 Redis）==========
+// ========== 频率限制（内存计数器）==========
+// 1129 分界: 本函数只留给热路径防抖(心跳/遥测/微信签名/进房)——每分钟级、重启清零无害,每次写库才不合理。
+// 认证与计费类频控一律走数据库(重启免疫): 发码=smsRateGate(数 sms_codes) / 密码锁定=failed_logins / 登录类失败=auth_fail_events
 const rateBuckets = new Map()  // key -> {count, resetAt}
 function rateCheck(key, limit, windowMs) {
   const now = Date.now()
@@ -271,6 +273,22 @@ async function lockRemainingMin(account) {
 }
 async function clearLoginFail(account) {
   await pool.query('DELETE FROM failed_logins WHERE account = $1', [account])
+}
+
+// 1129 登录类失败频控账本化(原内存 rateCheck 重启清零; 迁移文件 api/migrations/add-auth-fail-events.sql):
+// 按 IP 记「认证失败」事件行,滚动 1 小时窗口计数——只记失败(401),成功不占额度
+// (暴力猜码/撞库才计数;正常用户与测试不被自己的成功登录锁住)。上限: login=10/时 forgot=5/时
+async function authFailCount(ip, kind) {
+  const r = await pool.query(
+    `SELECT count(*)::int AS n FROM auth_fail_events WHERE ip = $1 AND kind = $2 AND at > NOW() - interval '1 hour'`,
+    [ip, kind]
+  )
+  return r.rows[0].n
+}
+function recordAuthFail(ip, kind) {
+  // 记账失败不阻塞响应(频控是纵深防御,单条丢失可接受)
+  pool.query('INSERT INTO auth_fail_events (id, ip, kind) VALUES ($1, $2, $3)', [nextId(), ip, kind])
+    .catch((e) => console.error('Auth fail record error:', e.message))
 }
 
 // 活跃乐手榜 60s 内存缓存（所有客户端共享一份；策展型模块无需实时；仅缓存规范请求 page=1&limit=16）
@@ -1401,20 +1419,10 @@ app.post('/api/sms/send-recovery', async (req, res) => {
     if (!PHONE_RE.test(phone)) return res.status(400).json({ ok: false, msg: '手机号格式不正确' })
     const w = await pool.query(RECOVERY_WINDOW_SQL, [phone])
     if (w.rows.length === 0) return res.status(404).json({ ok: false, msg: '该手机号近72小时内没有可恢复的换绑记录' })
-    // 频控矩阵同 sms/send(防向旧号骚扰性触发)
-    if (!rateCheck(`sms:60s:${phone}`, 1, 60 * 1000)) {
-      return res.status(429).json({ ok: false, msg: '发送过于频繁，请1分钟后再试' })
-    }
-    if (!rateCheck(`sms:1h:${phone}`, 5, 3600 * 1000)) {
-      return res.status(429).json({ ok: false, msg: '为保障账号安全，本小时验证码发送次数已达上限，请稍后再试' })
-    }
-    if (!rateCheck(`sms:1d:${phone}`, 10, 24 * 3600 * 1000)) {
-      return res.status(429).json({ ok: false, msg: '为保障账号安全，今日验证码发送次数已达上限，请明日再试' })
-    }
-    if (!rateCheck(`sms:ip:${req.ip}`, 10, 3600 * 1000)) {
-      return res.status(429).json({ ok: false, msg: '操作过于频繁，请稍后再试' })
-    }
-    await issueSmsCode(phone, 'rebind_recovery')
+    // 1129: 频控矩阵账本化(sms_codes 推导,重启免疫)——1128 批漏了本端点(未登录+计费接口),补齐
+    const gated = await smsRateGate(phone, String(req.ip || ''))
+    if (gated) return res.status(429).json({ ok: false, msg: gated })
+    await issueSmsCode(phone, 'rebind_recovery', String(req.ip || ''))
     res.json({ ok: true, msg: '验证码已发送' })
   } catch (err) {
     console.error('SMS send-recovery error:', err.message)
@@ -1504,7 +1512,9 @@ app.post('/api/deletion/cancel', requireAuth, async (req, res) => {
 
 app.post('/api/login', async (req, res) => {
   try {
-    if (!rateCheck(`login:${req.ip}`, 10, 3600 * 1000)) {
+    // 1129: 每 IP 登录失败频控账本化(原内存 rateCheck 重启清零)——只计失败(401),成功登录不占额度
+    const clientIp = String(req.ip || '')
+    if ((await authFailCount(clientIp, 'login')) >= 10) {
       return res.status(429).json({ ok: false, msg: '尝试过于频繁，请1小时后再试' })
     }
     const { nickname, password, phone, code } = req.body
@@ -1517,7 +1527,7 @@ app.post('/api/login', async (req, res) => {
       }
       // 1128 P0: 延迟烧码——登录成功才作废(下方 banned/成功两出口), 协议闸403不再烧码, 原码可重提
       const v = await verifySmsCode(p, 'login', String(code), true)
-      if (!v.ok) return res.status(401).json({ ok: false, msg: v.msg })
+      if (!v.ok) { recordAuthFail(clientIp, 'login'); return res.status(401).json({ ok: false, msg: v.msg }) }
       const found = await pool.query('SELECT * FROM users WHERE phone = $1', [p])
       let user = found.rows[0]
       if (!user) {
@@ -1591,12 +1601,14 @@ app.post('/api/login', async (req, res) => {
     const result = await pool.query('SELECT * FROM users WHERE nickname = $1 OR phone = $1', [account])
     if (result.rows.length === 0) {
       await recordLoginFail(account)
+      recordAuthFail(clientIp, 'login')
       return res.status(401).json({ ok: false, msg: '账户或密码错误' })
     }
 
     const user = result.rows[0]
     if (!user.password_hash || !(await verifyPassword(password, user.password_hash))) {
       await recordLoginFail(account)
+      recordAuthFail(clientIp, 'login')
       return res.status(401).json({ ok: false, msg: '账户或密码错误' })
     }
 
@@ -1643,7 +1655,9 @@ app.post('/api/login', async (req, res) => {
 // ========== 1104 忘记密码(登录卡片「忘记密码?」: 手机号验证码重置) ==========
 app.post('/api/forgot-password', async (req, res) => {
   try {
-    if (!rateCheck(`forgot:${req.ip}`, 5, 3600 * 1000)) {
+    // 1129: 每 IP 失败频控账本化(原内存 rateCheck 重启清零)——只计验证失败(401)
+    const clientIp = String(req.ip || '')
+    if ((await authFailCount(clientIp, 'forgot')) >= 5) {
       return res.status(429).json({ ok: false, msg: '操作过于频繁，请1小时后再试' })
     }
     const phone = String(req.body.phone || '').trim()
@@ -1656,7 +1670,7 @@ app.post('/api/forgot-password', async (req, res) => {
       return res.status(400).json({ ok: false, msg: '新密码至少 8 位' })
     }
     const v = await verifySmsCode(phone, 'reset_password', code)
-    if (!v.ok) return res.status(401).json({ ok: false, msg: v.msg })
+    if (!v.ok) { recordAuthFail(clientIp, 'forgot'); return res.status(401).json({ ok: false, msg: v.msg }) }
     const hash = await hashPassword(newPassword)
     const u = await pool.query(
       'UPDATE users SET password_hash = $1 WHERE phone = $2 RETURNING id, nickname',
@@ -7718,6 +7732,16 @@ async function cleanupFailedLogins() {
 }
 cleanupFailedLogins()
 setInterval(cleanupFailedLogins, 6 * 3600 * 1000).unref()
+
+// 1129 配套: 认证失败事件清理(窗口只看1小时,留1天供排查)
+async function cleanupAuthFailEvents() {
+  try {
+    const r = await pool.query("DELETE FROM auth_fail_events WHERE at < NOW() - INTERVAL '1 day'")
+    if (r.rowCount > 0) console.log(`[auth-fail-cleanup] 清理 ${r.rowCount} 行`)
+  } catch (e) { console.error('Auth fail cleanup error:', e.message) }
+}
+cleanupAuthFailEvents()
+setInterval(cleanupAuthFailEvents, 6 * 3600 * 1000).unref()
 
 // 乐手会话僵尸清扫：5 分钟无心跳即闭（时长冻结在 last_seen；钩子漏网+崩溃进程的兜底）
 async function closeZombieMusicianSessions() {
