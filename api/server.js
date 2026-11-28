@@ -1208,10 +1208,19 @@ async function smsSendCount(col, val, seconds) {
   return r.rows[0].n
 }
 // 频控矩阵不变: 单号 60s/1时5条/1天10条 + 单IP 1时10条; 返回 null=通过, 否则=拒绝文案
+// 1129 判例: 日限改日历日(原滚动24h与文案「今日」不符,且与阿里云天级流控的零点重置错位——
+// 零点后用户被自家昨天的账拦住); 边界突发由滚动小时限(5/时)兜底,层次仍安全
+async function smsSendCountToday(phone) {
+  const r = await pool.query(
+    `SELECT count(*)::int AS n FROM sms_codes WHERE phone = $1 AND created_at >= date_trunc('day', NOW())`,
+    [phone]
+  )
+  return r.rows[0].n
+}
 async function smsRateGate(phone, ip) {
   if ((await smsSendCount('phone', phone, 60)) >= 1) return '发送过于频繁，请1分钟后再试'
   if ((await smsSendCount('phone', phone, 3600)) >= 5) return '为保障账号安全，本小时验证码发送次数已达上限，请稍后再试'
-  if ((await smsSendCount('phone', phone, 86400)) >= 10) return '为保障账号安全，今日验证码发送次数已达上限，请明日再试'
+  if ((await smsSendCountToday(phone)) >= 10) return '为保障账号安全，今日验证码发送次数已达上限，请明日再试'
   if ((await smsSendCount('ip', ip, 3600)) >= 10) return '操作过于频繁，请稍后再试'
   return null
 }
