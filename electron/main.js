@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, dialog, net, Menu, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, session, dialog, net, Menu, shell, Tray, nativeImage } = require('electron')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
@@ -162,6 +162,31 @@ const WEB_URL = process.env.JAMONY_WEB_URL || 'https://app.jamonyapp.com'
 // （Chromium LevelDB 单写者；不设此项则默认 ~/Library/Application Support/jamony）
 if (process.env.JAMONY_USER_DATA) app.setPath('userData', process.env.JAMONY_USER_DATA)
 
+// jamony 1129 防双开（仅 Win，欢哥裁定必须做）：第二个实例拿不到锁就自己退出；已开实例收到 second-instance=调回并聚焦
+// （窗口收在托盘里时，再点一次桌面图标就是从这里找回）。锁按 userData 目录区分→JAMONY_USER_DATA 隔离实例互不影响
+const isPrimaryInstance = process.platform !== 'win32' || app.requestSingleInstanceLock()
+if (!isPrimaryInstance) app.quit()
+
+// jamony 1129 窗口关闭方式（仅 Win 托盘；行为与文案为欢哥定稿）：
+// closeBehavior='quit'（点叉退出=现状）| 'tray'（点叉只收窗口，进程/合奏不动）| 'unset'（还没选过→首次点叉弹窗让用户选）
+// 存本机 userData 下的 JSON，不跟账号走
+const CLOSE_BEHAVIOR_FILE = path.join(app.getPath('userData'), 'close-behavior.json')
+let closeBehavior = 'unset'
+let tray = null
+let closeDialogOpen = false  // 选择/确认弹窗正开着（防重入：连点叉不叠窗）
+let appQuitting = false      // 托盘退出已发起（close 处理器据此放行，不收进托盘）
+function readCloseBehavior() {
+  try {
+    const v = JSON.parse(fs.readFileSync(CLOSE_BEHAVIOR_FILE, 'utf8')).closeAction
+    if (v === 'quit' || v === 'tray') closeBehavior = v
+  } catch (_) {}
+}
+function writeCloseBehavior(action) {
+  closeBehavior = action
+  try { fs.writeFileSync(CLOSE_BEHAVIOR_FILE, JSON.stringify({ closeAction: action })) }
+  catch (e) { console.log('[jamony] 关闭方式写入失败:', e.message) }
+}
+
 // jamony 10-02: Mac 帮助菜单外链（欢哥后续做官网/FAQ页后改这里即可）
 // 1124: FAQ 落户独立帮助中心 support.jamonyapp.com(原指 app 域 /faq;老壳由 nginx 301 兜底)
 const HELP_SITE_URL = 'https://jamonyapp.com'
@@ -323,6 +348,7 @@ function showUpdateDialog(data) {
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
         const buf = await resp.arrayBuffer()
         fs.writeFileSync(dlPath, Buffer.from(buf))
+        if (process.platform === 'win32') { await runWindowsUpdate(dlPath); return }  // 1129: Win 走新顺序（先退干净再开安装包）
         if (updateWindow) {
           updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='下载完成，正在打开安装包…'`)
         }
@@ -334,7 +360,8 @@ function showUpdateDialog(data) {
       }
     })
   }
-  updateWindow.once('ready-to-show', () => updateWindow.show())
+  // 1129：主窗收在托盘时先调回（更新窗是主窗的模态子窗，主窗藏着会看不见）
+  updateWindow.once('ready-to-show', () => { revealMainWindow(); updateWindow.show() })
 }
 
 // 1102: 手动「检查更新」的回执小窗（无更新/失败）——与更新弹窗同一视觉语言（黑底/#9933FF/渐变按钮）
@@ -366,7 +393,7 @@ function showUpdateInfoDialog(title, sub) {
   if (ipcMain.listeners('update-info-ok').length === 0) {
     ipcMain.on('update-info-ok', () => { if (infoWindow) infoWindow.close() })
   }
-  infoWindow.once('ready-to-show', () => infoWindow.show())
+  infoWindow.once('ready-to-show', () => { revealMainWindow(); infoWindow.show() })  // 1129: 主窗藏着时先调回
 }
 
 // 启动 5s 后首次探测（等 web 页面加载完，不影响启动速度）；之后每 4h
@@ -376,6 +403,103 @@ function startUpdateChecker() {
   updateTimer = setInterval(() => checkForUpdate(true), 4 * 60 * 60 * 1000)
   // 1031 web 侧 IPC 入口（顶层注册；force=true 绕过稍后标记+房间礼仪闸——用户主动点击要的是弹窗，不是被吞）
   ipcMain.on('jamony-check-update', () => { updateDeferred = false; checkForUpdate(false, true) })
+}
+
+// ════════════════════════════════════════
+// jamony 1129 窗口关闭方式：Win 托盘（欢哥定稿）
+// ════════════════════════════════════════
+// 调回：最小化先还原，再显示+聚焦（托盘左键 / 再点一次桌面图标 / 弹原生确认前，都用它）
+function revealMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
+// 托盘：仅 Win 且用户选了「最小化到系统托盘」时存在；选了就常驻（欢哥：「收起才出现」多一步，不要）
+function createTray() {
+  if (process.platform !== 'win32' || tray) return
+  tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'tray-icon.png')))  // 同目录 tray-icon@2x.png 自动配对
+  tray.setToolTip('jamony')
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: '显示jamony', click: () => revealMainWindow() },
+    {
+      label: '退出jamony',
+      click: () => {
+        // 先把主窗调回（在房确认弹窗以 mainWindow 为父，藏着会看不见），再走现有退出流程（before-quit：在房弹确认）
+        revealMainWindow()
+        appQuitting = true
+        app.quit()
+      },
+    },
+  ]))
+  tray.on('click', () => revealMainWindow())
+  console.log('[jamony] 托盘图标已创建')
+}
+
+function destroyTray() {
+  if (!tray) return
+  try { tray.destroy() } catch (_) {}
+  tray = null
+  console.log('[jamony] 托盘图标已移除')
+}
+
+// 选托盘后点叉 = 只收窗口（含任务栏项），进程/jamsoul/网页全不动，不弹确认（欢哥裁定）
+function hideToTray() {
+  createTray()
+  mainWindow.hide()
+  console.log('[jamony] 窗口已收进托盘')
+}
+
+// 首次点叉：让用户选一次，记住（文案=欢哥终稿；托盘在上且是默认项=回车选托盘，Esc 也是托盘——欢哥 1130 定）
+function askCloseBehavior() {
+  return dialog.showMessageBox(mainWindow, {
+    type: 'question', title: '关闭jamony',
+    message: '点击关闭按钮时，你希望jamony怎么做？',
+    detail: 'jamony会记住该选择，后续可在“个人设置”里修改。',
+    buttons: ['最小化到系统托盘', '退出jamony'], defaultId: 0, cancelId: 0,
+  }).then(({ response }) => {
+    const action = response === 0 ? 'tray' : 'quit'
+    writeCloseBehavior(action)
+    console.log('[jamony] 用户选择关闭方式:', action)
+    return action
+  }).catch(() => null)
+}
+
+// 退出确认（叉窗 / 托盘退出 / 更新前共用同一份，文案不漂移）
+function quitConfirmDialog() {
+  const message = isLastMusician
+    ? '你当前是唯一合奏者，退出jamony将关闭jamsoul并解散房间，确认退出？'
+    : (jamsoulProcess ? '退出jamony将关闭jamsoul并离开房间，确认退出？' : '退出jamony将离开当前房间，确认退出？')
+  return dialog.showMessageBox(mainWindow, { type: 'question', buttons: ['退出', '取消'], defaultId: 0, title: '退出jamony', message })
+}
+
+// 1129 Win 更新新顺序（欢哥裁定）：安装包下载完 → 只在房间里才弹退出确认 → 离房+关 jamsoul → 启动安装包 → 自己退出。
+// 点取消 = 到此为止（安装包不启动；例行检查/手动检查照常再提醒）。安装器启动时 jamony 已退出，不会再弹「jamony 正在运行」
+async function runWindowsUpdate(dlPath) {
+  if (updateWindow) updateWindow.close()
+  const isInRoom = mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().includes('/room')
+  if (jamsoulProcess || isInRoom || currentRoom) {
+    revealMainWindow()
+    closeDialogOpen = true
+    let response
+    try { ({ response } = await quitConfirmDialog()) } finally { closeDialogOpen = false }  // 无论成败都清标记,防弹窗异常后点叉失效
+    if (response !== 0) { console.log('[jamony] 更新：用户取消退出，安装包不启动'); return }
+  }
+  respawn.suppress()  // 确认退出绝不复活
+  await sendLeaveRequest()
+  killJamsoul(true)
+  const err = await shell.openPath(dlPath)
+  if (err) {
+    console.error('[jamony] 安装包打开失败:', err)
+    dialog.showMessageBox(mainWindow, {
+      type: 'warning', buttons: ['好'], defaultId: 0, title: 'jamony',
+      message: '安装包已下载，但没能自动打开。', detail: `可以手动打开：\n${dlPath}`,
+    }).catch(() => {})
+    return
+  }
+  isQuitting = true
+  app.quit()
 }
 
 function createWindow() {
@@ -469,14 +593,30 @@ function createWindow() {
 
   // jamony: 叉掉窗口时（在房间=合奏者或听众）弹确认，取消则不关窗口
   // 10-07：条件补 currentRoom——漫游态（非房间页 URL）关窗也要可靠发 leave
+  // 1129 Win 关闭方式（欢哥定稿）：正在退出=一律放行；选了托盘=只收窗口、不弹确认；没选过=先弹选择窗
+  // （选退出=回到下面这套现状流程，在房接着弹确认；选托盘=收窗口）；弹窗开着时再点叉不叠窗
   mainWindow.on('close', (e) => {
+    if (isQuitting || appQuitting) return
+    if (closeDialogOpen) { e.preventDefault(); return }
+    if (process.platform === 'win32') {
+      if (closeBehavior === 'tray') { e.preventDefault(); hideToTray(); return }
+      if (closeBehavior === 'unset') {
+        e.preventDefault()
+        closeDialogOpen = true
+        askCloseBehavior().then((action) => {
+          closeDialogOpen = false
+          if (action === 'tray') hideToTray()
+          else if (action === 'quit') mainWindow.close()
+        })
+        return
+      }
+    }
     const isInRoom = mainWindow.webContents.getURL().includes('/room')
-    if ((jamsoulProcess || isInRoom || currentRoom) && !isQuitting) {
+    if (jamsoulProcess || isInRoom || currentRoom) {
       e.preventDefault()
-      dialog.showMessageBox(mainWindow, {
-        type: 'question', buttons: ['退出', '取消'], defaultId: 0, title: '退出 jamony',
-        message: isLastMusician ? '你当前是唯一合奏者，退出 jamony 将关闭 jamsoul 并解散房间，确认退出？' : (jamsoulProcess ? '退出 jamony 将关闭 jamsoul 并离开房间，确认退出？' : '退出 jamony 将离开当前房间，确认退出？')
-      }).then(async ({ response }) => {
+      closeDialogOpen = true
+      quitConfirmDialog().then(async ({ response }) => {
+        closeDialogOpen = false
         if (response === 0) {
           respawn.suppress()  // 1112 P2 闸①: 确认退出绝不复活
           await sendLeaveRequest()  // jamony: 主进程先可靠发 leave（有界3s），再杀 jamsoul + 关窗
@@ -484,7 +624,7 @@ function createWindow() {
           killJamsoul(true)
           mainWindow.close()  // isQuitting true 不再拦截 → app.quit
         }
-      }).catch(() => {})
+      }).catch(() => { closeDialogOpen = false })
     }
   })
 
@@ -1000,40 +1140,65 @@ ipcMain.on('set-last-musician', (_event, payload) => {
   console.log('[jamony] isLastMusician:', isLastMusician)
 })
 
+// 1129 Win 关闭方式：设置页「关闭jamony窗口时最小化到系统托盘」开关的读写
+// （仅 Windows 壳有这两个接口——preload 暴露 getCloseBehavior/setCloseBehavior；开=立即建托盘图标，关=立即移除）
+ipcMain.handle('get-close-behavior', () => process.platform === 'win32' && closeBehavior === 'tray')
+ipcMain.handle('set-close-behavior', (_event, enabled) => {
+  if (process.platform !== 'win32') return false
+  const on = enabled === true
+  writeCloseBehavior(on ? 'tray' : 'quit')
+  if (on) createTray()
+  else destroyTray()
+  console.log('[jamony] 设置页切换关闭方式:', closeBehavior)
+  return on
+})
+
 // ══════════════════════════════════════
 // 生命周期
 // ══════════════════════════════════════
 app.whenReady().then(() => {
+  if (!isPrimaryInstance) return  // 1129 防双开：第二个实例只负责唤醒已开的那个（second-instance），自己退出
+  readCloseBehavior()
   createWindow()
   startUpdateChecker()  // 1031 壳自动更新：启动 5s 后首查+每 4h 对账（欢哥裁定架构）
+  if (closeBehavior === 'tray') createTray()  // 1129：选了托盘的用户，图标从启动起常驻
+})
+
+// 1129 防双开：再点一次图标 → 调回已开的窗口（收在托盘里也能调出）
+app.on('second-instance', () => {
+  console.log('[jamony] 已有实例在运行，调回窗口')
+  revealMainWindow()
 })
 
 // 退出 jamony 时：在房间（合奏者或听众）弹窗确认 + SIGKILL；不在房间直接退
 let isQuitting = false
 app.on('before-quit', (e) => {
+  // 1129：已有确认弹窗开着（叉窗确认/更新确认）时又来了退出请求（如托盘退出）→ 不叠窗，这次请求作罢
+  if (closeDialogOpen) { e.preventDefault(); appQuitting = false; return }
   respawn.suppress()  // 1112 P2 闸①: 退出意图即作废自愈（取消弹窗取消后 P2 由下次断线重新武装）
   if (isQuitting) { killJamsoul(true); return }
   const isInRoom = mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().includes('/room')
   if (jamsoulProcess || isInRoom) {
     e.preventDefault()
     isQuitting = true
-    dialog.showMessageBox(mainWindow, {
-      type: 'question', buttons: ['退出', '取消'], defaultId: 0, title: '退出 jamony',
-      message: isLastMusician ? '你当前是唯一合奏者，退出 jamony 将关闭 jamsoul 并解散房间，确认退出？' : (jamsoulProcess ? '退出 jamony 将关闭 jamsoul 并离开房间，确认退出？' : '退出 jamony 将离开当前房间，确认退出？')
-    }).then(async ({ response }) => {
+    quitConfirmDialog().then(async ({ response }) => {
       if (response === 0) {
         await sendLeaveRequest()  // jamony: 主进程先可靠发 leave（有界3s），再退出
         killJamsoul(true)
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close()
-        else app.exit()
+        else { destroyTray(); app.exit() }
       } else {
         isQuitting = false
+        appQuitting = false  // 1129：托盘退出被取消 → 回到可继续收窗的状态
       }
-    }).catch(() => { killJamsoul(true); app.exit() })
+    }).catch(() => { killJamsoul(true); destroyTray(); app.exit() })
   } else {
     killJamsoul(true)
   }
 })
+
+// 1129：退出时移除托盘图标，防幽灵图标
+app.on('will-quit', () => destroyTray())
 
 // 关闭窗口 → 退出整个应用（连带杀掉 jamsoul）
 app.on('window-all-closed', () => {

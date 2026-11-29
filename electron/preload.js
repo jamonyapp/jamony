@@ -79,6 +79,11 @@ contextBridge.exposeInMainWorld('jamonyAPI', {
   openExternal: (url) => {
     ipcRenderer.send('open-external', url)
   },
+  // 1129 Win 关闭方式（设置页「关闭jamony窗口时最小化到系统托盘」开关）:
+  // platform=供网页判断是否显示该开关(仅 win32);get/set=读写本机记住的关闭方式(主进程持有设置文件)
+  platform: process.platform,
+  getCloseBehavior: () => ipcRenderer.invoke('get-close-behavior'),
+  setCloseBehavior: (enabled) => ipcRenderer.invoke('set-close-behavior', enabled),
 })
 
 // 拦截网页的 window.postMessage，如果内容是 JOIN_ROOM 则转发到主进程

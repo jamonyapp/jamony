@@ -44,6 +44,14 @@ function FieldLabel({ children, hint }: { children: React.ReactNode; hint?: stri
 
 const inputClass = "w-full rounded-[10px] border px-3 py-2.5 text-sm text-white placeholder:text-[#6A6A6A] outline-none transition-colors focus:border-[#9933FF]"
 
+// 1129: 壳的关闭方式接口（electron/preload.js 暴露；仅 Windows 壳有——老壳/浏览器/mac 取不到=不显示该开关）
+type ShellCloseAPI = {
+  platform?: string
+  getCloseBehavior?: () => Promise<boolean>
+  setCloseBehavior?: (enabled: boolean) => Promise<boolean>
+}
+const shellCloseAPI = () => (window as unknown as { jamonyAPI?: ShellCloseAPI }).jamonyAPI
+
 export function SettingsPage() {
   const router = useRouter()
   const { user, loggedIn, ready, logout, updateUser, setShowLoginModal } = useAuth()
@@ -80,6 +88,16 @@ export function SettingsPage() {
   const [followListPrivate, setFollowListPrivate] = useState(false)
   const [gender, setGender] = useState("")
   const [birthday, setBirthday] = useState("")
+  // 1129 Win 关闭方式（欢哥定稿）: 开=点叉只收进系统托盘 / 关=点叉退出；存在本机, 不跟账号走
+  const [shellWin, setShellWin] = useState(false)
+  const [trayClose, setTrayClose] = useState(false)
+
+  useEffect(() => {
+    const api = shellCloseAPI()
+    if (api?.platform !== "win32" || !api.getCloseBehavior || !api.setCloseBehavior) return
+    setShellWin(true)
+    api.getCloseBehavior().then((v) => setTrayClose(!!v)).catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (!ready) return
@@ -197,6 +215,15 @@ export function SettingsPage() {
   const handleLogout = () => {
     logout()
     router.push("/")
+  }
+
+  // 1129: 切换关闭方式（壳即时生效: 开=立即出现托盘图标, 关=立即移除）
+  const toggleTrayClose = async () => {
+    const api = shellCloseAPI()
+    if (!api?.setCloseBehavior) return
+    const next = !trayClose
+    setTrayClose(next)
+    try { setTrayClose(!!(await api.setCloseBehavior(next))) } catch { setTrayClose(!next) }
   }
 
   return (
@@ -395,6 +422,28 @@ export function SettingsPage() {
               注销账号
             </button>
           </div>
+        )}
+
+        {shellWin && (
+          <>
+            <Divider />
+
+            {/* ===== 1129 jamony设置(仅 Windows 壳内显示): 关闭窗口的方式 ===== */}
+            <SectionTitle>jamony设置</SectionTitle>
+            <div className="flex items-center justify-between rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] px-4 py-3.5">
+              <div className="pr-3">
+                <div className="text-sm text-white">关闭jamony窗口时最小化到系统托盘</div>
+                <div className="mt-0.5 text-xs" style={{ color: "#6A6A6A" }}>如不开启，关闭jamony窗口将退出jamony。</div>
+              </div>
+              <button type="button" onClick={toggleTrayClose}
+                className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
+                style={{ background: trayClose ? "#9933FF" : "#2A2A2A" }}
+                aria-pressed={trayClose}>
+                <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform"
+                  style={{ transform: trayClose ? "translateX(20px)" : "translateX(0)" }} />
+              </button>
+            </div>
+          </>
         )}
 
         <Divider />
