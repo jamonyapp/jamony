@@ -600,6 +600,14 @@ function createWindow() {
   mainWindow.on('close', (e) => {
     if (isQuitting || appQuitting) return
     if (closeDialogOpen) { e.preventDefault(); return }
+    // 1130 mac（欢哥定稿）：红叉=一律只关窗不退出——任何状态（含在房）静默收窗，合奏不断，不弹确认。
+    // 退出三路（Cmd+Q/菜单「退出jamony」/Dock右键）全汇合在 before-quit，在房确认弹窗在那边。
+    // hide() 非 minimize()：Dock 竖线右侧零缩略图（最小化专属），只剩左侧图标小圆点=待命态
+    if (process.platform === 'darwin') {
+      e.preventDefault()
+      mainWindow.hide()
+      return
+    }
     if (process.platform === 'win32') {
       if (closeBehavior === 'tray') { e.preventDefault(); hideToTray(); return }
       if (closeBehavior === 'unset') {
@@ -1180,9 +1188,10 @@ app.on('before-quit', (e) => {
   respawn.suppress()  // 1112 P2 闸①: 退出意图即作废自愈（取消弹窗取消后 P2 由下次断线重新武装）
   if (isQuitting) { killJamsoul(true); return }
   const isInRoom = mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().includes('/room')
-  if (jamsoulProcess || isInRoom) {
+  if (jamsoulProcess || isInRoom || currentRoom) {  // 1130 mac 欢哥案:听众漫游态(无jamsoul、URL非/room)只有currentRoom醒着——补第三元,与close/:625、更新/:482全文件对齐;直退不发leave=重启残留旁听态同根
     e.preventDefault()
     isQuitting = true
+    revealMainWindow()  // 1130 mac：红叉收窗后 Cmd+Q 退出——确认弹窗以 mainWindow 为父，窗藏着弹窗看不见（Win 托盘退出同款处理，幂等）
     quitConfirmDialog().then(async ({ response }) => {
       if (response === 0) {
         await sendLeaveRequest()  // jamony: 主进程先可靠发 leave（有界3s），再退出
@@ -1195,6 +1204,7 @@ app.on('before-quit', (e) => {
       }
     }).catch(() => { killJamsoul(true); destroyTray(); app.exit() })
   } else {
+    isQuitting = true  // 1130 mac：放行 quit 后窗口 close 事件须据此跳过 darwin 收窗分支，否则窗关不掉 quit 永远走不完（Win 侧无感：此时窗已关）
     killJamsoul(true)
   }
 })
@@ -1210,5 +1220,7 @@ app.on('window-all-closed', () => {
 app.on('activate', () => {
   if (BrowserWindow.getAllWindows().length === 0) {
     createWindow()
+  } else {
+    revealMainWindow()  // 1130 mac：红叉收窗（hide，窗口还在只是藏了）→ 点 Dock 图标唤回；无窗分支=彻底退出态兜底（理论不可达，backstop）
   }
 })
