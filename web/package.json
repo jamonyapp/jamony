@@ -41,6 +41,7 @@
   "overrides": {
     "braces": "3.0.3",
     "micromatch": "4.0.8",
-    "@ts-morph/common": "0.29.0"
+    "@ts-morph/common": "0.29.0",
+    "minimatch": "^11.0.9"
   }
 }
