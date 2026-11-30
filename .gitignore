@@ -37,6 +37,10 @@ release-*/
 build/
 deploy/*
 !deploy/nginx-jamony.conf
+!deploy/nginx-admin.conf
+!deploy/nginx-official-site.conf
+!deploy/nginx-s-share-site.conf
+!deploy/nginx-support.conf
 !deploy/jack.service
 build-gui/
 build-nox/
