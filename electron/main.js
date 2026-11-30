@@ -492,10 +492,12 @@ async function runWindowsUpdate(dlPath) {
   const err = await shell.openPath(dlPath)
   if (err) {
     console.error('[jamony] 安装包打开失败:', err)
-    dialog.showMessageBox(mainWindow, {
-      type: 'warning', buttons: ['好'], defaultId: 0, title: 'jamony',
-      message: '安装包已下载，但没能自动打开。', detail: `可以手动打开：\n${dlPath}`,
-    }).catch(() => {})
+    // 1130 定稿（欢哥）：info 降调 + 双按钮，「打开所在文件夹」直达安装包
+    const res = await dialog.showMessageBox(mainWindow, {
+      type: 'info', buttons: ['打开所在文件夹', '知道了'], defaultId: 0, title: 'jamony',
+      message: '新版安装包已下载，但没能自动打开，需手动安装。', detail: dlPath,
+    }).catch(() => null) // 弹窗本身异常不再追加报错（如窗口已销毁）
+    if (res && res.response === 0) shell.showItemInFolder(dlPath)
     return
   }
   isQuitting = true
