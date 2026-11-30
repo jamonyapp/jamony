@@ -162,9 +162,10 @@ const WEB_URL = process.env.JAMONY_WEB_URL || 'https://app.jamonyapp.com'
 // （Chromium LevelDB 单写者；不设此项则默认 ~/Library/Application Support/jamony）
 if (process.env.JAMONY_USER_DATA) app.setPath('userData', process.env.JAMONY_USER_DATA)
 
-// jamony 1129 防双开（仅 Win，欢哥裁定必须做）：第二个实例拿不到锁就自己退出；已开实例收到 second-instance=调回并聚焦
-// （窗口收在托盘里时，再点一次桌面图标就是从这里找回）。锁按 userData 目录区分→JAMONY_USER_DATA 隔离实例互不影响
-const isPrimaryInstance = process.platform !== 'win32' || app.requestSingleInstanceLock()
+// jamony 1129 防双开（Win）→ 1201 凌晨欢哥令扩全平台：第二个实例拿不到锁就自己退出；已开实例收到 second-instance=调回并聚焦
+// （Win=托盘里也能找回；mac=装两份/open -n 强开的洞——macOS 系统层只挡同 bundle 双击，两份共用 userData 会同账号双客户端+双 jamsoul，锁按 userData 目录正好关死）
+// JAMONY_USER_DATA 隔离实例互不影响（开发双账号测试逃生门，设计内）
+const isPrimaryInstance = app.requestSingleInstanceLock()
 if (!isPrimaryInstance) app.quit()
 
 // jamony 1129 窗口关闭方式（仅 Win 托盘；行为与文案为欢哥定稿）：
