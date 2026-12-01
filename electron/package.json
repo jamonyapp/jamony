@@ -68,7 +68,8 @@
       "oneClick": false,
       "perMachine": true,
       "allowToChangeInstallationDirectory": true,
-      "language": "2052"
+      "language": "2052",
+      "include": "installer.nsh"
     }
   },
   "devDependencies": {

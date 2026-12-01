@@ -397,7 +397,14 @@ export function PlayingPage() {
         "early-exit": "jamsoul 启动后立即退出了",
       }
       const why = reasonMap[data?.reason as string] || "未知原因"
-      dialog.alert(`jamsoul 启动失败：${why}\n\n请重新进入房间再试一次；若反复失败，请完全退出 jamony 再打开重试。`)
+      // 1201 欢哥令:弹窗带退出码(用户经左栏意见反馈上报,远程分诊用;0xC0000135=缺DLL等)
+      const codeHint =
+        data?.reason === "early-exit" && (data?.code != null || data?.signal != null)
+          ? `（退出码 ${data?.code ?? data?.signal}）`
+          : ""
+      dialog.alert(
+        `jamsoul 启动失败：${why}${codeHint}\n\n请重新进入房间再试一次；若反复失败，请完全退出 jamony 再打开重试。\n可以通过jamony左栏的意见反馈告知此码和故障细节。`,
+      )
     })
     return () => { cleanup?.() }
   }, [])
