@@ -40,7 +40,7 @@
       "target": [
         "dmg"
       ],
-      "icon": "icon.png",
+      "icon": "icon-mac.png",
       "category": "public.app-category.music",
       "extraResources": [
         {
