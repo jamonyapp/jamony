@@ -140,6 +140,7 @@ jobs:
           copy release\jamulus.exe ..\jamony-private\dist\jamsoul-bin\jamsoul.exe
           where windeployqt
           windeployqt --release ..\jamony-private\dist\jamsoul-bin\jamsoul.exe
+          rem 12-02 vc_redist.x64.exe 由 Qt6 windeployqt 默认从构建机 VS Redist 目录现取（B 方案弹药，勿删勿冻结，升 VS/Qt 自动跟随；NSIS installer.nsh 静默安装它）
 
       - uses: actions/setup-node@v7
         with:
