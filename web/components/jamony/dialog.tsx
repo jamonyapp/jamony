@@ -9,7 +9,7 @@ const downOnOverlay = { current: false }
 // 制式：rounded-[10px] + 深色卡 + 品牌渐变确认键（删除类红色 danger）；Promise 化，调用处 await 即可
 // 用法：const dialog = useJamonyDialog(); if (!(await dialog.confirm("删吗？", { danger: true }))) return
 
-type DialogOptions = { title?: string; danger?: boolean; confirmText?: string; cancelText?: string }
+type DialogOptions = { title?: string; danger?: boolean; confirmText?: string; cancelText?: string; link?: { text: string; href: string }; note?: string; footer?: string }
 type DialogRequest = { message: string; options?: DialogOptions; mode: "confirm" | "alert"; resolve: (v: boolean) => void }
 
 const DialogCtx = createContext<{ confirm: (message: string, options?: DialogOptions) => Promise<boolean>; alert: (message: string, options?: DialogOptions) => Promise<void> } | null>(null)
@@ -46,6 +46,19 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
           <div className="w-[360px] max-w-[90vw] rounded-[10px] border p-5" style={{ background: "#0D0D0D", borderColor: "#1A1A1A" }} onClick={(e) => e.stopPropagation()}>
             <p className="text-[15px] font-semibold text-white">{req.options?.title || (req.mode === "confirm" ? "确认操作" : "提示")}</p>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed" style={{ color: "#C8C8C8" }}>{req.message}</p>
+            {/* 1201: 超链/附注/近按钮提示行三个可选槽位(ASIO 前置闸首用;文案欢哥定稿) */}
+            {req.options?.link && (
+              <a href={req.options.link.href} target="_blank" rel="noopener noreferrer"
+                 className="mt-2 block text-sm font-semibold text-[#FF2D9C] underline underline-offset-4 decoration-[#FF2D9C]/60 hover:decoration-[#FF2D9C]">
+                {req.options.link.text}
+              </a>
+            )}
+            {req.options?.note && (
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed" style={{ color: "#C8C8C8" }}>{req.options.note}</p>
+            )}
+            {req.options?.footer && (
+              <p className="mt-4 text-right text-xs" style={{ color: "#9A9A9A" }}>{req.options.footer}</p>
+            )}
             <div className="mt-5 flex justify-end gap-2">
               {req.mode === "confirm" && (
                 <button onClick={() => close(false)} className="rounded-[10px] border border-[#2A2A2A] px-4 py-1.5 text-sm transition-colors hover:bg-white/5" style={{ color: "#B0B0B0" }}>{req.options?.cancelText || "取消"}</button>

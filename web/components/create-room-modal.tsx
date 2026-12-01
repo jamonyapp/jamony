@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth-context"
 import { useRoomSession } from "@/lib/room-session"
 import { waitJamsoulDead } from "@/lib/jamsoul-wait"
+import { useJamonyDialog } from "@/components/jamony/dialog"
+import { guardAsio } from "@/lib/asio-gate"
 import { FilterSelect } from "@/components/jamony/filter-select"
 import { SwitchRoomDialog } from "@/components/switch-room-dialog"
 import { useRestrictedDialog } from "@/components/jamony/restricted-dialog"
@@ -23,6 +25,7 @@ export function CreateRoomModal({
   const { user } = useAuth()
   const { session, disconnectRoom } = useRoomSession()
   const { openRestricted } = useRestrictedDialog()
+  const dialog = useJamonyDialog()
   const router = useRouter()
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
@@ -40,6 +43,8 @@ export function CreateRoomModal({
   if (!open) return null
 
   const doCreate = async () => {
+    // 1201: ASIO 前置闸——无 ASIO 则不建房不领票,弹窗后停留原地(新建/切换两路都经此)
+    if (!(await guardAsio(dialog))) return
     setLoading(true)
     setError("")
     try {

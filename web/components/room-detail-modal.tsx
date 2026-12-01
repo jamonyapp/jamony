@@ -11,6 +11,7 @@ import { UserPopover } from "@/components/jamony/user-popover"
 import { RoomPasswordModal } from "@/components/room-password-modal"
 import { SwitchRoomDialog } from "@/components/switch-room-dialog"
 import { useJamonyDialog } from "@/components/jamony/dialog"
+import { guardAsio } from "@/lib/asio-gate"
 
 // 10-23 欢哥定稿：遮罩点外关闭须「按下+松开都在遮罩」——click 派发到公共祖先，单判 target 会被拖出松开误关
 const downOnOverlay = { current: false }
@@ -102,6 +103,8 @@ export function RoomDetailModal({
 
   // 实际加入 + 跳转（直接加入 / 切换房间完成后共用）
   const doJoin = async (role: "musician" | "listener") => {
+    // 1201: ASIO 前置闸(仅合奏者——听众不跑 jamsoul 不受影响);直接/密码/切换三路都经此
+    if (role === "musician" && !(await guardAsio(dialog))) return
     setJoining(true)
     try {
       const res = await fetch(`/api/rooms/${roomId}/join`, {

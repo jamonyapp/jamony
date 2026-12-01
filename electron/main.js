@@ -1153,6 +1153,21 @@ ipcMain.on('set-last-musician', (_event, payload) => {
 
 // 1129 Win 关闭方式：设置页「关闭jamony窗口时最小化到系统托盘」开关的读写
 // （仅 Windows 壳有这两个接口——preload 暴露 getCloseBehavior/setCloseBehavior；开=立即建托盘图标，关=立即移除）
+// 1201 欢哥令: ASIO 前置闸——建房/合奏加入前壳侧查注册表(HKLM\SOFTWARE\ASIO 64位视图,
+// 与 x64 jamsoul 枚举驱动的同一张表:查到零=jamsoul 必然弹英文框拒跑,同源同表零误伤)。
+// 每次现查不缓存(用户可能刚装完 ASIO4ALL 还开着 jamony);非 win32 恒真;
+// 浏览器/旧壳无此 IPC → 网页侧 undefined 放行(向后兼容)。
+ipcMain.handle('check-asio', async () => {
+  if (process.platform !== 'win32') return true
+  return new Promise((resolve) => {
+    execFile('reg', ['query', 'HKLM\\SOFTWARE\\ASIO'], (err, stdout) => {
+      if (err) return resolve(false) // 键不存在 = 零驱动
+      const has = /^HKEY_LOCAL_MACHINE\\SOFTWARE\\ASIO\\./m.test(stdout)
+      console.log(`[jamony] check-asio: ${has ? '有' : '无'} ASIO 驱动`)
+      resolve(has)
+    })
+  })
+})
 ipcMain.handle('get-close-behavior', () => process.platform === 'win32' && closeBehavior === 'tray')
 ipcMain.handle('set-close-behavior', (_event, enabled) => {
   if (process.platform !== 'win32') return false

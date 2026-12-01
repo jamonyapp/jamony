@@ -38,6 +38,8 @@ contextBridge.exposeInMainWorld('jamonyAPI', {
   setLastMusician: (value) => {
     ipcRenderer.send('set-last-musician', { value })
   },
+  // 1201: ASIO 前置闸——建房/合奏加入前问壳有无 ASIO 驱动(仅 win32 实查,其余恒真)
+  checkAsio: () => ipcRenderer.invoke('check-asio'),
   // 监听来自主进程的事件（如 jamsoul 启动状态）；返回 cleanup 防 listener 累积
   // （09-30 反馈链重做：启动结果回执 ok:false=启动失败，前端需可见提示）
   onJamsoulLaunched: (callback) => {
