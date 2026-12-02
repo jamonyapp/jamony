@@ -51,6 +51,9 @@
         }
       ]
     },
+    "dmg": {
+      "icon": "dmg-volume.icns"
+    },
     "win": {
       "target": [
         "nsis"
