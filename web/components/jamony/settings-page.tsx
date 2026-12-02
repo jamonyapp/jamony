@@ -11,6 +11,7 @@ import { RegionPicker } from "@/components/jamony/region-picker"
 import { splitRegion, isRegionComplete, joinRegion } from "@/lib/regions"
 import { RebindDialog } from "@/components/jamony/rebind-dialog"
 import { DeletionDialog } from "@/components/jamony/deletion-dialog"
+import { useJamonyDialog } from "@/components/jamony/dialog"
 
 const INSTRUMENTS = ["原声吉他", "电吉他", "贝斯", "打击乐器", "键盘乐器", "主唱", "弦乐", "管乐", "民乐", "其他", "听众"]
 
@@ -54,6 +55,7 @@ const shellCloseAPI = () => (window as unknown as { jamonyAPI?: ShellCloseAPI })
 
 export function SettingsPage() {
   const router = useRouter()
+  const dialog = useJamonyDialog() // 1202: 昵称改动确认弹窗(品牌制式)
   const { user, loggedIn, ready, logout, updateUser, setShowLoginModal } = useAuth()
   const [saved, setSaved] = useState(false)
   const [saveError, setSaveError] = useState("")
@@ -147,6 +149,12 @@ export function SettingsPage() {
 
   const handleSave = async () => {
     setSaveError("")
+    // 1202 欢哥令: 昵称1年1改(微信同款)是重操作,直接保存用户容易没注意——
+    // 检测到昵称改动先弹品牌确认,「再想想」中止,「确认」才继续走保存链
+    if (nickname.trim() !== (user?.nickname ?? "")) {
+      const ok = await dialog.confirm("昵称1年内只可修改1次，确认修改吗？", { title: "修改昵称", cancelText: "再想想" })
+      if (!ok) return
+    }
     const finalInstrument = showCustomInput ? customInstrument : instrument
     const cat = instrument
     // 1105 地区改造: 一级有二级时必须选到二级(直辖市一级即完成, 欢哥定稿)
