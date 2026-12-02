@@ -468,11 +468,36 @@ function askCloseBehavior() {
 }
 
 // 退出确认（叉窗 / 托盘退出 / 更新前共用同一份，文案不漂移）
+// 1203 欢哥案: 弃原生 showMessageBox(mac=NSAlert 大圆角/Win=方正 MessageBox,双端不统一
+// 且非 jamony 制式) → 自绘品牌弹窗(frameless 透明小窗 + quit-dialog.html 复刻 web
+// dialog.tsx 制式)。对外仍是 Promise<{response}>: 0=退出 1=取消,三调用点零改动。
+// 文案仍由主进程单一来源拼装,经 URL query 传给弹窗页。
 function quitConfirmDialog() {
+  // 1203 欢哥文案定稿: 不见 jamsoul 内部名词(用户视角=断开音频连接);带警示叹号双行排版
   const message = isLastMusician
-    ? '你当前是唯一合奏者，退出jamony将关闭jamsoul并解散房间，确认退出？'
-    : (jamsoulProcess ? '退出jamony将关闭jamsoul并离开房间，确认退出？' : '退出jamony将离开当前房间，确认退出？')
-  return dialog.showMessageBox(mainWindow, { type: 'question', buttons: ['退出', '取消'], defaultId: 0, title: '退出jamony', message })
+    ? '你当前是唯一合奏者，\n退出将解散房间，确认吗？'
+    : (jamsoulProcess ? '退出 jamony 将断开音频连接\n并离开房间，确认吗？' : '退出 jamony 将离开房间，\n确认吗？')
+  // 兜底: 主窗已销毁(极端: 托盘退出晚于窗亡)时 modal 无父可挂,退回无父原生弹窗——功能优先
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    return dialog.showMessageBox({ type: 'question', buttons: ['退出', '取消'], defaultId: 0, title: '退出 jamony', message })
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    const done = (response) => { if (!settled) { settled = true; resolve({ response }) } }
+    const win = new BrowserWindow({
+      parent: mainWindow, modal: true,
+      frame: false, transparent: true, resizable: false, maximizable: false, fullscreenable: false,
+      width: 360, height: 190, useContentSize: true,  // 卡=dialog.tsx 360 制式;190=两行文案+按钮+余量(定尺寸,勿用JS收缩:实测会截按钮)
+      show: false, hasShadow: true, skipTaskbar: true,
+      webPreferences: { preload: path.join(__dirname, 'quit-dialog-preload.js') }
+    })
+    const onResp = (_e, choice) => { win.close(); done(choice === 0 ? 0 : 1) }
+    ipcMain.once('quit-dialog-response', onResp)
+    // 窗被外部关闭(如 mac Cmd+W) = 取消——退出流程安全侧收场,状态机由调用点复位
+    win.once('closed', () => { ipcMain.removeListener('quit-dialog-response', onResp); done(1) })
+    win.once('ready-to-show', () => win.show())
+    win.loadFile(path.join(__dirname, 'quit-dialog.html'), { query: { m: message } })
+  })
 }
 
 // 1129 Win 更新新顺序（欢哥裁定）：安装包下载完 → 只在房间里才弹退出确认 → 离房+关 jamsoul → 启动安装包 → 自己退出。

@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; background: transparent; overflow: hidden;
+  font-family: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+/* 1203: 复刻 web dialog.tsx 品牌制式(rounded 10px / #0D0D0D 深卡 / #1A1A1A 描边 /
+   品牌渐变确认键)——原生 showMessageBox 在 mac=NSAlert 大圆角、Win=方正 MessageBox,
+   双端观感不统一且非 jamony 制式(欢哥 1203 案) */
+/* 1203: 复刻 web dialog.tsx 品牌制式(rounded 10px / #0D0D0D 深卡 / #1A1A1A 描边 /
+   品牌渐变确认键)——原生 showMessageBox 在 mac=NSAlert 大圆角、Win=方正 MessageBox,
+   双端观感不统一且非 jamony 制式(欢哥 1203 案) */
+/* 1203: 定尺寸版——窗口高度主进程给定,卡撑满,按钮 mt-auto 吸底(实测 JS 量高收缩
+   会截掉按钮,弃用) */
+.card { width: 100%; height: 100%; background: #0D0D0D; border: 1px solid #1A1A1A;
+  border-radius: 10px; padding: 20px; display: flex; flex-direction: column; }
+/* 1203 欢哥令: 加警示叹号(参照 jamsoul 叉窗弹窗那枚=仿 lucide AlertTriangle 线框三角,
+   #FF5C5C=dialog.tsx danger 同色) + 文案双行排版 */
+.row { display: flex; align-items: center; gap: 16px; }
+.txt { flex: 1; min-width: 0; }
+.title { font-size: 15px; font-weight: 600; color: #fff; }
+.msg { margin-top: 8px; font-size: 14px; line-height: 1.625; color: #C8C8C8;
+  white-space: pre-wrap; word-break: break-word; }
+.btns { margin-top: auto; display: flex; justify-content: flex-end; gap: 8px; }
+.btns button { border-radius: 10px; font-size: 14px; line-height: 1.25;
+  padding: 6px 16px; cursor: pointer; transition: all .12s ease; }
+.cancel { background: transparent; border: 1px solid #2A2A2A; color: #B0B0B0; }
+.cancel:hover { background: rgba(255,255,255,0.05); }
+.confirm { background: linear-gradient(135deg, #00AAFF, #9933FF);
+  border: none; color: #fff; font-weight: 500; }
+.confirm:active { transform: scale(0.97); }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="row">
+    <svg viewBox="0 0 64 64" width="48" height="48" aria-hidden="true">
+      <!-- 逐坐标复刻 jamsoul clientdlg.cpp:1312 的 QPainter 圆角三角(r=7 quadTo)+叹号 -->
+      <path d="M35.2 16.2 L50.8 45.8 Q54 52 47 52 L17 52 Q10 52 13.2 45.8 L28.8 16.2 Q32 10 35.2 16.2 Z"
+            fill="none" stroke="#FF5C5C" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="32" y1="24" x2="32" y2="40" stroke="#FF5C5C" stroke-width="3.5" stroke-linecap="round"/>
+      <circle cx="32" cy="45" r="2.2" fill="#FF5C5C"/>
+    </svg>
+    <div class="txt">
+      <p class="title">退出 jamony</p>
+      <p class="msg" id="msg"></p>
+    </div>
+  </div>
+  <div class="btns">
+    <button class="cancel" id="btnCancel">取消</button>
+    <button class="confirm" id="btnQuit">退出</button>
+  </div>
+</div>
+<script>
+// 文案由主进程经 URL query 传入(自家常量,textContent 直填防注入)
+const msg = new URLSearchParams(location.search).get('m') || ''
+document.getElementById('msg').textContent = msg
+// 响应码与原生 showMessageBox 对齐: 0=退出(回车=默认键) 1=取消(Esc)
+const respond = (c) => { if (window.quitDialog) window.quitDialog.respond(c) }
+document.getElementById('btnCancel').onclick = () => respond(1)
+document.getElementById('btnQuit').onclick = () => respond(0)
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') respond(0)
+  else if (e.key === 'Escape') respond(1)
+})
+</script>
+</body>
+</html>
