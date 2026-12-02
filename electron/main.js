@@ -700,6 +700,13 @@ function launchJamsoul(serverIp, port, nickname, bindIf, ticket) {
       const b = mainWindow.getBounds()
       jamonyEnv.JAMONY_BOUNDS = `${b.x + b.width},${b.y},${b.height}`
     }
+    // jamony 1202: 非 ASCII 参数双走 env——GBK 等区域代码页机器上，argv 里的中文会被 jamsoul
+    // 误读绞碎→票面变形→门口验票静默拒收→C 区零分轨（案：session-1202-friend-udp-case）。
+    // env 块经 CreateProcessW 全程 UTF-16 无损；新 jamsoul 优先读 env，argv 照发=旧二进制
+    // 行为不变（新旧壳/jamsoul 四象限混搭不崩）。
+    if (nickname) jamonyEnv.JAMONY_CLIENTNAME = nickname
+    if (bindIf) jamonyEnv.JAMONY_BIND_IF = bindIf
+    if (ticket) jamonyEnv.JAMONY_TICKET = ticket
     migrateJamsoulAudioQuality()  // 10-07: 旧默认 NORMAL 档自动升 HIGH（详见函数注释）
     const child = spawn(JAMSOUL_BIN, args, {
       // jamony 10-10: stdout 也开 pipe——JAMONY_DELAY 延迟上报 IPC（GP 走带指针时延补偿）；
