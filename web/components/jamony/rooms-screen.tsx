@@ -11,15 +11,9 @@ import { ProficiencyBadge } from "@/components/proficiency-badge"
 
 const ROOM_ANGLES = [2.2, -1.8, 1.5, -2.0, -0.8, 2.5, -2.3, 1.0, -1.2, 2.8, -2.5, 1.8]
 
-const STYLE_EMOJI: Record<string, string> = {
-  "摇滚": "🎸", "金属": "🎸", "流行": "🎤",
-  "爵士": "🎷", "布鲁斯": "🎷",
-  "民谣": "🪕", "古典": "🎻",
-  "电子": "🎛️", "放克": "🎸",
-  "嘻哈": "🎤", "R&B": "🎤",
-  "国风": "🏮", "ACG": "🎹",
-  "雷鬼": "🥁",
-}
+// 1204 欢哥令: 房名前风格 emoji 退役(易误读成「乐器房」); 原映射表拆除;
+// 槽位保留(ROOM_ICON 空值不渲染), 未来可换真物。
+const ROOM_ICON = ""
 
 function SoundWavePin() {
   const bars = [0, 1, 2, 3, 4]
@@ -107,7 +101,7 @@ function RoomCard({ room, angle, latency, onJoin }: { room: Room; angle: number;
         {/* 1103 欢哥：房名单行截断+悬停气泡全文（named group 隔离卡片整卡 hover；样式与鼓机/右栏同款纯黑）；
             1110 欢哥：气泡只在真截断时渲染（见组件头部注释） */}
         <div className="group/tt relative flex items-center gap-1.5">
-          <span className="shrink-0 text-lg">{STYLE_EMOJI[room.style] || "🎵"}</span>
+          {ROOM_ICON && <span className="shrink-0 text-lg">{ROOM_ICON}</span>}
           <h3 ref={titleRef} className="min-w-0 truncate text-[15px] font-bold text-white">{room.name}</h3>
           {titleClamped && (
             <div className="pointer-events-none absolute inset-x-0 top-full z-50 mt-1 rounded-[8px] border px-3 py-2 text-xs leading-relaxed text-white/90 opacity-0 shadow-xl transition-opacity duration-75 group-hover/tt:opacity-100"

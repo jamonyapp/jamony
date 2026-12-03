@@ -65,7 +65,8 @@ export function RoomCard({ room, onSelect }: { room: Room; onSelect?: () => void
       {/* 1103 欢哥：房名单行截断+悬停气泡全文（named group 隔离——卡片整卡 hover 不误触，只悬停本行才弹；样式与鼓机/右栏同款纯黑）；
           1110 欢哥：气泡只在真截断时渲染（见组件头部注释） */}
       <div className="group/tt relative flex items-center gap-2">
-        <span aria-hidden className="shrink-0 text-xl">{room.emoji}</span>
+        {/* 1204 欢哥令: 风格emoji退役, 槽位保留——空值不渲染, 未来可换真物 */}
+        {room.emoji && <span aria-hidden className="shrink-0 text-xl">{room.emoji}</span>}
         <h3 ref={titleRef} className="min-w-0 truncate text-lg font-bold leading-tight text-foreground">{room.name}</h3>
         {titleClamped && (
           <div className="pointer-events-none absolute inset-x-0 top-full z-50 mt-1 rounded-[8px] border px-3 py-2 text-xs leading-relaxed text-white/90 opacity-0 shadow-xl transition-opacity duration-75 group-hover/tt:opacity-100"

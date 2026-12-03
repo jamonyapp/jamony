@@ -32,15 +32,8 @@ type RoomItem = {
   created_at: string
 }
 
-const STYLE_EMOJI: Record<string, string> = {
-  "摇滚": "🎸", "金属": "🎸", "流行": "🎤",
-  "爵士": "🎷", "布鲁斯": "🎷",
-  "民谣": "🪕", "古典": "🎻",
-  "电子": "🎛️", "放克": "🎸",
-  "嘻哈": "🎤", "R&B": "🎤",
-  "国风": "🏮", "ACG": "🎹",
-  "雷鬼": "🥁", "实验": "🔬",
-}
+// 1204 欢哥令: 房名前风格 emoji 退役(站在名前易误读成「乐器房」; 风格卡片已有文字字段);
+// 原风格→emoji 映射表随之拆除; emoji 槽位保留在卡片(mapRoomToCard 传空值, 空不渲染), 未来可换真物。
 
 const CATEGORY_ORDER = ["全部", "摇滚", "爵士", "民谣", "流行", "电子", "嘻哈", "国风", "古典", "实验"]
 
@@ -76,7 +69,7 @@ function mapRoomToCard(room: RoomItem, latency: number) {
   return {
     id: String(room.id),
     name: room.name,
-    emoji: STYLE_EMOJI[room.style] || "🎵",
+    emoji: "",
     style: room.style || "通用",
     description: room.description,
     owner: { name: room.host_name, avatarUrl: room.host_avatar_url, color: "purple" as const },
