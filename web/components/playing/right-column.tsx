@@ -123,8 +123,11 @@ export function RightColumn({ roomId, room, refreshTrigger, realtimeMembers, cur
                 </div>
               )}
             </div>
-            <p className="mt-1.5 flex items-center gap-1 text-[11px]" style={{ color: "#8A8A8A" }}>
-              房主 <UserPopover nickname={hostName}><Avatar nickname={hostName} avatarUrl={hostAvatar} size={24} /></UserPopover> <span className="text-xs text-white"><UserPopover nickname={hostName}>{hostName}</UserPopover></span>
+            {/* 1204 欢哥令: 房主改名字后小标签(原名前灰文案不显眼且贴头像);字号不变,深色精制边框 */}
+            <p className="mt-1.5 flex items-center gap-1.5 text-[11px]">
+              <UserPopover nickname={hostName}><Avatar nickname={hostName} avatarUrl={hostAvatar} size={24} /></UserPopover>
+              <span className="text-xs text-white"><UserPopover nickname={hostName}>{hostName}</UserPopover></span>
+              <span className="rounded-[4px] border px-1.5 py-[2px] text-[11px] leading-none" style={{ borderColor: "#2A2A2A", background: "#1A1A1A", color: "#C8C8C8" }}>房主</span>
             </p>
             <div className="relative mt-2.5">
               {copied && (
