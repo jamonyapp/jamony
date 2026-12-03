@@ -106,8 +106,8 @@ export function RightColumn({ roomId, room, refreshTrigger, realtimeMembers, cur
           <div className="min-w-0 flex-1">
             <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
               <span className="min-w-0 max-w-full truncate text-sm font-semibold text-white" title={room.name}>{room.name}</span>
-              {/* 1204 欢哥令: 风格chip白字高亮, 边框/底/圆角与房主小标签同步 */}
-              <span className="rounded-[4px] border px-1.5 py-[2px] text-[10px] leading-none" style={{ borderColor: "#2A2A2A", background: "#1A1A1A", color: "#FFFFFF" }}>
+              {/* 1204 欢哥令: 风格chip白字高亮, 边框/底/圆角/字号与房主小标签同步 */}
+              <span className="rounded-[4px] border px-1.5 py-[2px] text-[11px] leading-none" style={{ borderColor: "#2A2A2A", background: "#1A1A1A", color: "#FFFFFF" }}>
                 {room.style || "通用"}
               </span>
               <ProficiencyBadge proficiency={room.proficiency} />
@@ -128,7 +128,7 @@ export function RightColumn({ roomId, room, refreshTrigger, realtimeMembers, cur
             <p className="mt-1.5 flex items-center gap-1.5 text-[11px]">
               <UserPopover nickname={hostName}><Avatar nickname={hostName} avatarUrl={hostAvatar} size={24} /></UserPopover>
               <span className="text-xs text-white"><UserPopover nickname={hostName}>{hostName}</UserPopover></span>
-              <span className="rounded-[4px] border px-1.5 py-[2px] text-[11px] leading-none" style={{ borderColor: "#2A2A2A", background: "#1A1A1A", color: "#C8C8C8" }}>房主</span>
+              <span className="rounded-[4px] border px-1.5 py-[2px] text-[11px] leading-none" style={{ borderColor: "#2A2A2A", background: "#1A1A1A", color: "#FFFFFF" }}>房主</span>
             </p>
             <div className="relative mt-2.5">
               {copied && (
