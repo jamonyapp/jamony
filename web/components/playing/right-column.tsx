@@ -106,7 +106,8 @@ export function RightColumn({ roomId, room, refreshTrigger, realtimeMembers, cur
           <div className="min-w-0 flex-1">
             <div className="flex items-center flex-wrap gap-x-2 gap-y-1">
               <span className="min-w-0 max-w-full truncate text-sm font-semibold text-white" title={room.name}>{room.name}</span>
-              <span className="rounded-[6px] px-1.5 py-[1px] text-[10px]" style={{ background: "rgba(255,255,255,0.06)", color: "#8A8A8A" }}>
+              {/* 1204 欢哥令: 风格chip白字高亮, 边框/底/圆角与房主小标签同步 */}
+              <span className="rounded-[4px] border px-1.5 py-[2px] text-[10px] leading-none" style={{ borderColor: "#2A2A2A", background: "#1A1A1A", color: "#FFFFFF" }}>
                 {room.style || "通用"}
               </span>
               <ProficiencyBadge proficiency={room.proficiency} />
