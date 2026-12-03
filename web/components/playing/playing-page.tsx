@@ -131,6 +131,9 @@ export function PlayingPage() {
   const revokedHandledRef = useRef(false) // 1118 门票裁决幂等
   // 1112 P2.1（差距四）：重连自愈状态条 — netdown=系统断网等待恢复 / healing=壳正在换防
   const [reconnectStage, setReconnectStage] = useState<"none" | "netdown" | "healing">("none")
+  // 1204: jamsoul 存活锁存 — 合奏者进房后、调音台调起前的空窗提示(Win 慢机 3~5s);
+  // jamsoul-delay 心跳(~1Hz)到达=调音台已连房即隐; jamsoul-exited 重置(切房/自愈重拉自动复亮)
+  const [jamsoulAlive, setJamsoulAlive] = useState(false)
 
   // 房主转移：effectiveHostId 实时跟随 broadcastMembers 的 hostId；转移给自己时弹通知
   const effectiveHostId = realtimeHostId ?? room?.host_id
@@ -462,8 +465,8 @@ export function PlayingPage() {
   useEffect(() => {
     const c1 = window.jamonyAPI?.onJamsoulReconnecting?.((d) => { if (d?.stage) { console.log("[net] 壳banner事件", d.stage); setReconnectStage(d.stage) } })
     const c2 = window.jamonyAPI?.onJamsoulReconnected?.(() => setReconnectStage("none"))
-    const c3 = window.jamonyAPI?.onJamsoulDelay?.(() => setReconnectStage("none"))  // ~1Hz 同值 setState 无渲染开销
-    const c4 = window.jamonyAPI?.onJamsoulExited?.(() => setReconnectStage("none"))
+    const c3 = window.jamonyAPI?.onJamsoulDelay?.(() => { setReconnectStage("none"); setJamsoulAlive(true) })  // ~1Hz 同值 setState 无渲染开销; 1204: 心跳=调音台在世, 收启动条
+    const c4 = window.jamonyAPI?.onJamsoulExited?.(() => { setReconnectStage("none"); setJamsoulAlive(false) }) // 1204: 退出重置锁存, 切房/重拉复亮
     return () => { c1?.(); c2?.(); c3?.(); c4?.() }
   }, [])
 
@@ -580,6 +583,17 @@ export function PlayingPage() {
         onRefresh={() => window.location.reload()}
         backLinks={[{ label: "返回大厅", href: "/lobby" }]}
       />
+
+      {/* 1204: jamsoul 启动条 — 合奏者进房到调音台调起之间的空窗提示(Win 慢机 3~5s / Mac ~2s)。
+          心跳到达即隐; 切房/自愈重拉经 jamsoul-exited 自动复亮; 听众与 pure web 永不显(角色+桥缺失双闸)。
+          视觉同重连条: 纯黑铁律 + 品牌蓝呼吸点; 重连条在场时让路(不叠双条) */}
+      {myRole === "musician" && audioConnected && !jamsoulAlive && reconnectStage === "none" && (
+        <div className="flex h-8 shrink-0 items-center justify-center gap-2 border-b px-4 text-xs"
+             style={{ background: "#0D0D0D", borderColor: "#1A1A1A", color: "#C8C8C8" }}>
+          <span className="inline-block h-2 w-2 animate-pulse rounded-full" style={{ background: "#00AAFF" }} />
+          正在启动 jamsoul 调音台… 通常需要几秒钟，取决于本地配置
+        </div>
+      )}
 
       {/* 1112 P2.1（差距四）：重连自愈状态条——壳中间态事件驱动显隐（非 5s toast 语义）。
           视觉贴纯黑铁律：#0D0D0D 底/#1A1A1A 边/#C8C8C8 字 + 品牌蓝呼吸点（唯一亮色） */}
