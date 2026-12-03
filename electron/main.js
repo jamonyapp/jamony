@@ -12,8 +12,8 @@ const nodeNet = require('net') // jamony 1121 P1 Win: Node 原生 net(electron �
 function migrateJamsoulAudioQuality() {
   try {
     const iniPath = process.platform === 'win32'
-      ? path.join(process.env.APPDATA || '', 'jamony', 'jamsoul.ini')
-      : path.join(os.homedir(), '.config', 'jamony', 'jamsoul.ini')
+      ? path.join(process.env.APPDATA || '', 'jamsoul', 'jamsoul.ini')
+      : path.join(os.homedir(), '.config', 'jamsoul', 'jamsoul.ini')
     if (!fs.existsSync(iniPath)) return
     const raw = fs.readFileSync(iniPath, 'utf8')
     if (raw.includes('<audioquality>1</audioquality>')) {
