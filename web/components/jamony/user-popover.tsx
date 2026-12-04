@@ -9,6 +9,7 @@ import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { useDM } from "@/lib/dm-context"
 import { useAuth } from "@/lib/auth-context"
 import { displayShort, splitRegion } from "@/lib/regions"
+import { createPortal } from "react-dom"
 
 // 10-23 欢哥定稿：遮罩点外关闭须「按下+松开都在遮罩」——click 派发到公共祖先，单判 target 会被拖出松开误关
 const downOnOverlay = { current: false }
@@ -189,6 +190,8 @@ export function UserPopover({
         {children}
       </span>
 
+      {createPortal(
+        <>
       {pos && (
         <div
           ref={popRef}
@@ -452,6 +455,9 @@ export function UserPopover({
             )}
           </div>
         </div>
+      )}
+        </>
+        , document.body
       )}
     </>
   )

@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { FollowButton } from "@/components/jamony/follow-button"
 import { Avatar } from "@/components/jamony/avatar"
-import { UserPopover } from "@/components/jamony/user-popover"
 import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 
 const GRADIENTS = [
@@ -122,14 +121,12 @@ export function ActiveMusicians() {
                   }}
                   className="flex shrink-0 flex-col items-center gap-2.5 px-0.5 transition-all duration-500 ease-out"
                 >
-                  <UserPopover nickname={m.nickname}><Avatar nickname={m.nickname} avatarUrl={m.avatar_url} size={72} /></UserPopover>
-                  <span className="max-w-full truncate text-[13px] font-medium text-white">
-                    <UserPopover nickname={m.nickname}>{m.nickname}</UserPopover>
-                  </span>
+                  <Avatar nickname={m.nickname} avatarUrl={m.avatar_url} size={72} />
+                  <span className="max-w-full truncate text-[13px] font-medium text-white">{m.nickname}</span>
                   <span className="leading-none">
                     <InstrumentIcon value={m.instrument_category} size={22} />
                   </span>
-                  <FollowButton targetUserId={m.id} size="small" />
+                  <span onClick={(e) => e.stopPropagation()}><FollowButton targetUserId={m.id} size="small" /></span>
                 </div>
               )
             })}
