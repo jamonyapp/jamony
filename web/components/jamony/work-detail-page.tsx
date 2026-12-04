@@ -368,9 +368,9 @@ function WorkDetailInner() {
     // 文案同步「乐器」→「参与乐器」(准确语义=真人参与合奏的乐器,非「能听到什么乐器」;匿名乐手乐器照显示=乐器维度非身份维度)
     { label: "参与乐器", value: workAuthors.length > 0
       ? <>{[...workAuthors].sort((a: any, b: any) => Number(a.is_system) - Number(b.is_system)).map((a: any, i: number) => (
-          <InstrumentIcon key={i} value={a.is_system ? "LOGO" : (a.instrument_category || "其他")} size={18} className="mr-1.5 align-[-2px]" />))}</>
+          <InstrumentIcon key={i} value={a.is_system ? "LOGO" : (a.instrument_category || "其他")} size={22} className="mr-1.5 align-[-2px]" />))}</>
       : <>{track.instruments.map((cat: string, i: number) => (
-          <InstrumentIcon key={i} value={cat} size={18} className="mr-1.5 align-[-2px]" />))}</> },
+          <InstrumentIcon key={i} value={cat} size={22} className="mr-1.5 align-[-2px]" />))}</> },
     { label: "发表时间", value: track.date },
     { label: "时长", value: track.duration },
   ]

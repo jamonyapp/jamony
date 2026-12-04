@@ -53,8 +53,6 @@ export interface MixerFullscreenProps {
   titleLabel?: string
   /** 走带区提示文案：默认试听文案；program 链路传专属提示 */
   footerHint?: string
-  /** 标题栏图标：默认 🎸；传 false 不渲染（1016 欢哥：Program Mixer 纯文字） */
-  icon?: React.ReactNode
 
   /* ───── 1026 定位器/发表（全可选；program 不传=DOM 与现状一致，回归机器判据）───── */
   /** 开启定位器 UI（录音双混音器传；program 不传） */

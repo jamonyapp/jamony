@@ -22,6 +22,7 @@ type Member = {
   user_id: number
   nickname: string
   avatar_url?: string
+  instrument_category?: string
   role: "musician" | "listener"
   audio_status: string
   joined_at: string
@@ -42,7 +43,6 @@ type RoomDetail = {
   total_members: number
   server_port: number
   status: string
-  created_at: string
 }
 
 export function RoomDetailModal({
@@ -245,12 +245,9 @@ export function RoomDetailModal({
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="text-sm font-semibold text-white"><UserPopover nickname={room.host_name}>{room.host_name}</UserPopover></span>
-                <span className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}>
+                <span className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium align-middle" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}>
                   <Crown className="h-2.5 w-2.5" />房主
                 </span>
-              </div>
-              <div className="flex items-center gap-2 mt-1 text-xs" style={{ color: "#8A8A8A" }}>
-                {room.created_at?.slice(0, 10)}
               </div>
             </div>
           </div>
@@ -267,16 +264,13 @@ export function RoomDetailModal({
               {musicians.map((m) => (
                 <div key={m.id} className="flex items-center gap-2.5 rounded-lg px-3 py-2" style={{ background: "rgba(0,170,255,0.05)", border: "1px solid rgba(0,170,255,0.1)" }}>
                   <UserPopover nickname={m.nickname}><Avatar nickname={m.nickname} avatarUrl={m.avatar_url} size={32} className="shrink-0" /></UserPopover>
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-white"><UserPopover nickname={m.nickname}>{m.nickname}</UserPopover></span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-white"><UserPopover nickname={m.nickname}>{m.nickname}</UserPopover>{m.user_id === room.host_id && (   <span className="ml-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium align-middle" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}>     <Crown className="h-2.5 w-2.5" />房主   </span> )}</span>
+                                    {/* 1205 欢哥拍板加回:列表速览合奏阵容乐器,免逐个点用户卡(历史上因用户卡可点开而删,系统emoji观感杂;自有图后价值>冗余) */}
+                  <span className="shrink-0"><InstrumentIcon value={m.instrument_category || ""} size={26} /></span>
                   <span className="flex items-center gap-1 text-[11px]" style={{ color: m.audio_status === "connected" ? "#BBEE00" : "#8A8A8A" }}>
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: m.audio_status === "connected" ? "#BBEE00" : "#555" }} />
                     {m.audio_status === "connected" ? "已连" : "未连"}
                   </span>
-                  {m.user_id === room.host_id && (
-                    <span className="flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}>
-                      <Crown className="h-2.5 w-2.5" />房主
-                    </span>
-                  )}
                 </div>
               ))}
             </div>

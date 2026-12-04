@@ -81,7 +81,7 @@ function WaveformTrackImpl({ id, name, instrument, color, active, muted, peaks: 
       {/* 标签 */}
       <div className="z-10 flex w-40 shrink-0 items-center gap-2 truncate">
         <span className="leading-none">
-          <InstrumentIcon value={instrument} size={20} />
+          <InstrumentIcon value={instrument} size={instrument === "LOGO" ? 18 : 22} />
         </span>
         <span className="truncate text-sm" style={{ color: muted ? MIXER_COLORS.textMuted : MIXER_COLORS.text }}>
           {name}

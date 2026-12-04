@@ -56,7 +56,6 @@ export function MixerFullscreen({
   onAbandonPublish,
   onClearMS,
   countdownSec,
-  icon = "🎸",
   titleLabel = "试听混音",
   footerHint = "你可以在这里试听本次录音，在下方调音台区域进行分轨调整。调整只作用于试听，不影响混音发表。",
 }: MixerFullscreenProps) {
@@ -207,7 +206,6 @@ export function MixerFullscreen({
         >
           <div className="flex items-center gap-3">
             <h2 className="flex items-center gap-2 text-sm font-semibold" style={{ color: MIXER_COLORS.text }}>
-              {icon ? <span className="text-lg">{icon}</span> : null}
               {sessionLabel}{titleLabel ? ` · ${titleLabel}` : ""}
             </h2>
             {/* 发表倒计时（1031 五轮欢哥：仅时间玫红，其余文案白；句号收尾。
@@ -228,8 +226,8 @@ export function MixerFullscreen({
               <button
                 type="button"
                 onClick={onResetAll}
-                className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-semibold transition-transform hover:scale-105"
-                style={{ background: MIXER_COLORS.green, borderColor: "rgba(255,255,255,0.35)", color: "#FFFFFF" }}
+                className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-transform hover:scale-105"
+                style={{ background: MIXER_COLORS.purple, color: "#FFFFFF" }}
                 aria-label="复位所有调参值"
                 title="复位所有调参值（音量/声像/总线/M/S/定位器/循环）"
               >

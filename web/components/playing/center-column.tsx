@@ -1627,7 +1627,7 @@ function TrackRow({
 
   return (
     <div className="flex items-center gap-2.5 rounded-[8px] px-2 py-1 text-xs">
-      <span><InstrumentIcon value={emoji} size={16} /></span>
+      <span><InstrumentIcon value={emoji} size={22} /></span>
       <span className="w-20 shrink-0 font-medium">{track.nickname}</span>
 
       {/* 三个授权下拉（只有自己可见） */}

@@ -1,9 +1,7 @@
 "use client"
 
-// 乐器图标统一字典(1205 自托管 emoji 上线)
-// 三层渲染:LOGO → 自有图(public/instruments) → emoji 兜底(未知自由文本)
-// AB 验收:html.jamony-emoji-ab 类开启时,自有图旁并排渲染系统 emoji 对照枚(默认隐藏)。
-// 开关页:/emoji-ab(localStorage: jamony-emoji-ab=1)。验收定稿后摘除 AB 痕迹。
+// 乐器图标统一字典(1205 自托管 emoji 上线,验收定稿)
+// 三层渲染:LOGO → 自有图(public/instruments) → 音符图兜底(未设置/未知)
 
 // —— 键 → 资产 slug(11 现行键 + 2 历史脏值归一)——
 export const INSTRUMENT_SLUG: Record<string, string> = {
@@ -75,26 +73,14 @@ export function InstrumentIcon({
         height={size}
         draggable={false}
         className={className}
-        style={{ width: size, height: size, borderRadius: "9999px", objectFit: "cover" }}
+        style={{ display: "inline-block", width: size, height: size, borderRadius: "9999px", objectFit: "cover" }}
       />
     )
   }
 
-  const slug = INSTRUMENT_SLUG[value]
-
-  // 未知自由文本(如用户自填乐器)→ emoji 兜底,维持现行行为
-  if (!slug) {
-    return (
-      <span
-        className={className}
-        style={{ fontSize: size, lineHeight: 1 }}
-        role="img"
-        aria-label={value}
-      >
-        {getInstrumentEmoji(value)}
-      </span>
-    )
-  }
+  // 1205 验收拍板:乐器位全出自有图——未设置/未知值落音符图(与「其他」键同款),
+  // 系统 emoji 只作 AB 对照枚,不再作为正式渲染兜底
+  const slug = INSTRUMENT_SLUG[value] || "note"
 
   const tier = tierFor(size)
   return (
@@ -112,21 +98,6 @@ export function InstrumentIcon({
         draggable={false}
         style={{ display: "block", width: size, height: size }}
       />
-      {/* AB 验收对照枚:默认隐藏,html.jamony-emoji-ab 下显示(见 globals.css)。定稿后删除此 span。 */}
-      <span className="jamony-emoji-ab-b" style={{ fontSize: size, lineHeight: 1, display: "none" }}>
-        {getInstrumentEmoji(value)}
-      </span>
     </span>
   )
-}
-
-// AB 开关的跨页保持:任何渲染过乐器图标的页面,加载本模块即应用 localStorage 开关
-if (typeof window !== "undefined") {
-  try {
-    if (localStorage.getItem("jamony-emoji-ab") === "1") {
-      document.documentElement.classList.add("jamony-emoji-ab")
-    }
-  } catch {
-    // 无痕模式等场景忽略
-  }
 }

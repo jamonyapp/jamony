@@ -803,7 +803,7 @@ export default function PublishWorkModal({
                       {authors.map((a) => (
                         <span key={a.id} className="leading-none"><InstrumentIcon value={a.instrument} size={22} /></span>
                       ))}
-                      {hasDrumTrack && <span className="leading-none"><InstrumentIcon value="LOGO" size={22} /></span>}
+                      {hasDrumTrack && <span className="leading-none"><InstrumentIcon value="LOGO" size={18} /></span>}
                     </div>
                   </div>
                 ) : (
@@ -866,7 +866,7 @@ export default function PublishWorkModal({
                     {authors.map((a) => (
                       <span key={a.id} className="leading-none"><InstrumentIcon value={a.instrument} size={22} /></span>
                     ))}
-                    {hasDrumTrack && <span className="leading-none"><InstrumentIcon value="LOGO" size={22} /></span>}
+                    {hasDrumTrack && <span className="leading-none"><InstrumentIcon value="LOGO" size={18} /></span>}
                   </div>
                 </div>
                 )}

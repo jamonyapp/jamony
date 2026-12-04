@@ -331,7 +331,6 @@ export function ProgramStage(props: {
       loop={loopOn}
       onLoopToggle={handleLoopToggle}
       onResetAll={handleProgramReset}
-      icon={false}
       titleLabel=""
       footerHint="播放由服务器渲染并推流至全房间；音量/静音调整实时同步（播放中调整将接缝续播）。"
     />
