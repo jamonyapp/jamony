@@ -74,7 +74,7 @@ function HighlightCard({ item, angle, onOpen }: { item: Highlight; angle: number
   const isThisPlaying = current?.id === item.trackId && isPlaying
   return (
     <div
-      className="jamony-disc group relative aspect-square w-full cursor-pointer overflow-hidden rounded-[10px] text-left"
+      className="jamony-disc group relative aspect-square w-full overflow-hidden rounded-[10px] text-left"
       style={{
         background: item.coverImage
           ? `url(${item.coverImage}) center/cover`

@@ -296,3 +296,7 @@
 }
 .jamony-tip-host:hover .jamony-tip { opacity: 1; }
 
+/* ===== 光标三则(1205 欢哥拍板):卡片=箭头 / 头像+昵称=手指 / 按钮操作件=手指 =====
+   浏览器原生 button 默认箭头是历史怪癖,此处全站归一(播放/红心/评论/分享/…等所有按钮,含未来新增) */
+button:not(:disabled) { cursor: pointer; }
+

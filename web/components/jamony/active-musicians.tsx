@@ -121,8 +121,8 @@ export function ActiveMusicians() {
                   }}
                   className="flex shrink-0 flex-col items-center gap-2.5 px-0.5 transition-all duration-500 ease-out"
                 >
-                  <Avatar nickname={m.nickname} avatarUrl={m.avatar_url} size={72} />
-                  <span className="max-w-full truncate text-[13px] font-medium text-white">{m.nickname}</span>
+                  <span className="cursor-pointer transition-opacity hover:opacity-80"><Avatar nickname={m.nickname} avatarUrl={m.avatar_url} size={72} /></span>
+                  <span className="max-w-full cursor-pointer truncate text-[13px] font-medium text-white transition-opacity hover:opacity-80">{m.nickname}</span>
                   <span className="leading-none">
                     <InstrumentIcon value={m.instrument_category} size={22} />
                   </span>

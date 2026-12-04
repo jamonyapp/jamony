@@ -128,7 +128,7 @@ export function TrackCard({
 
   return (
     <div
-      className="group relative aspect-square cursor-pointer rounded-[10px] transition-all duration-200 hover:-translate-y-[2px]"
+      className="group relative aspect-square rounded-[10px] transition-all duration-200 hover:-translate-y-[2px]"
       style={{
         background: hasCover ? "#111" : track.gradient,
         boxShadow: "0 10px 28px rgba(0,0,0,0.5)",
@@ -215,7 +215,7 @@ export function TrackCard({
             setMenuOpen((o) => !o)
             setFeedbackOpen(false)
           }}
-          className={`flex h-7 w-7 items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition-opacity duration-200 hover:bg-black/60 ${
+          className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition-opacity duration-200 hover:bg-black/60 ${
             menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}
         >
