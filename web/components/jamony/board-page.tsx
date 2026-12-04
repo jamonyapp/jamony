@@ -312,12 +312,13 @@ function NoticeCard({ notice, onClick }: { notice: Notice; onClick: () => void }
 
         {/* 文字叠底部 */}
         <div className="absolute bottom-0 left-0 right-0 p-3">
-          <div className="mb-1.5 flex items-center justify-between text-[11px]">
+          {/* 1204 欢哥: 发布时间从本行移到作者行——原来跟在「线下/线上约起」徽章右侧,
+              易被误读成约起约定时间;时间跟作者同列才自然表达"发布于" */}
+          <div className="mb-1.5 flex items-center text-[11px]">
             <span className="flex items-center gap-1 font-medium" style={{ color: NOTICE_TYPE_COLOR[notice.type] }}>
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: NOTICE_TYPE_COLOR[notice.type] }} />
               {NOTICE_TYPE_LABEL[notice.type]}
             </span>
-            <span style={{ color: "#9A9A9A" }}>{notice.time}</span>
           </div>
           {/* 1103 欢哥：标题单行截断+悬停气泡全文（named group 隔离整卡 hover，与房间卡片同款纯黑）；
               1110 欢哥：气泡只在真截断时渲染（见 NoticeCard 头部注释） */}
@@ -334,9 +335,12 @@ function NoticeCard({ notice, onClick }: { notice: Notice; onClick: () => void }
             <p className="line-clamp-3 text-xs leading-relaxed" style={{ color: "#D0D0D0" }}>{notice.body}</p>
             <span className="text-[11px]" style={{ color: "#9A9A9A" }}>... 更多</span>
           </div>
-          <p className="mt-2 flex items-center gap-1 text-xs" style={{ color: "#B0B0B0" }}>
-            <Avatar nickname={notice.author} avatarUrl={notice.authorAvatar} size={14} />
-            {notice.author}
+          <p className="mt-2 flex items-center justify-between gap-1 text-xs" style={{ color: "#B0B0B0" }}>
+            <span className="flex min-w-0 items-center gap-1">
+              <Avatar nickname={notice.author} avatarUrl={notice.authorAvatar} size={14} />
+              <span className="truncate">{notice.author}</span>
+            </span>
+            <span className="shrink-0 text-[11px]" style={{ color: "#9A9A9A" }}>{notice.time}</span>
           </p>
         </div>
       </div>

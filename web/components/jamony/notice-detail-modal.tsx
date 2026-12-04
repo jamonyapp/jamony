@@ -5,12 +5,21 @@ import { X, Pencil, Trash2, Flag, Heart } from "lucide-react"
 import { type Notice, NOTICE_TYPE_COLOR, NOTICE_TYPE_LABEL } from "@/lib/jamony-data"
 import { useAuth } from "@/lib/auth-context"
 import { UserPopover } from "@/components/jamony/user-popover"
+import { Avatar } from "@/components/jamony/avatar"
 import { CommentSection } from "@/components/jamony/comment-section"
 
 // 10-23 欢哥定稿：遮罩点外关闭须「按下+松开都在遮罩」——click 派发到公共祖先，单判 target 会被拖出松开误关
 const downOnOverlay = { current: false }
 
 const REPORT_REASONS = ["垃圾广告", "违规内容", "色情低俗", "诈骗信息", "其他"]
+
+// 1204 欢哥: 详情卡有效期提示——expire_at 服务端发布时已写死(线上24h/线下15天),此处直读零计算
+function fmtExpireDate(iso: string): string {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ""
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
 
 // 公告详情弹窗（统一组件）：board-page / board-screen / top-nav 全局三处复用
 // onEdit/onDelete 可选：传了才显示编辑/删除按钮（发布者可见）
@@ -86,9 +95,17 @@ export function NoticeDetailModal({
         </div>
 
         <div className="p-6">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: NOTICE_TYPE_COLOR[notice.type] }} />
-            <span className="text-sm font-semibold" style={{ color: NOTICE_TYPE_COLOR[notice.type] }}>{NOTICE_TYPE_LABEL[notice.type]} · {notice.city}</span>
+          {/* 1204 欢哥: 行右端加有效期提示;作者仍可见已过期公告——过期态切灰字「已于」防谎话 */}
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-2">
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: NOTICE_TYPE_COLOR[notice.type] }} />
+              <span className="text-sm font-semibold" style={{ color: NOTICE_TYPE_COLOR[notice.type] }}>{NOTICE_TYPE_LABEL[notice.type]} · {notice.city}</span>
+            </span>
+            {notice.expireAt && (
+              <span className="text-sm" style={{ color: expired ? "#9A9A9A" : "#FFFFFF" }}>
+                {expired ? `已于 ${fmtExpireDate(notice.expireAt)} 过期` : `将于 ${fmtExpireDate(notice.expireAt)} 过期`}
+              </span>
+            )}
           </div>
 
           <h2 className="mb-3 text-lg font-bold text-white">{notice.title}</h2>
@@ -97,7 +114,14 @@ export function NoticeDetailModal({
           <div className="my-5 h-px w-full" style={{ backgroundColor: "#1A1A1A" }} />
 
           <dl className="grid grid-cols-2 gap-y-2 text-sm">
-            <Meta label="发布人" value={<UserPopover nickname={notice.author}><span className="text-white">{notice.author}</span></UserPopover>} />
+            {/* 1204 欢哥: 发布人加实时头像——authorAvatar来自列表/详情JOIN(users.avatar_url),换头像时DB值带?v=时间戳(1120缓存拆雷),随拉取自动最新 */}
+            <Meta label="发布人" value={
+              <span className="flex items-center gap-1.5">
+                {/* 1204 欢哥: 头像也可点开用户卡——与评论区/高光时刻同款范式(头像单独包UserPopover) */}
+                <UserPopover nickname={notice.author}><Avatar nickname={notice.author} avatarUrl={notice.authorAvatar} size={20} /></UserPopover>
+                <UserPopover nickname={notice.author}><span className="text-white">{notice.author}</span></UserPopover>
+              </span>
+            } />
             <Meta label="发布时间" value={notice.time} />
             <Meta label="风格" value={notice.style} />
             <Meta label="地区" value={notice.city} />
