@@ -295,3 +295,10 @@
   transition: opacity 0.12s ease;
 }
 .jamony-tip-host:hover .jamony-tip { opacity: 1; }
+
+/* ===== 乐器emoji AB验收开关(1205基建,定稿后整段摘除) =====
+   开启(html.jamony-emoji-ab)后,InstrumentIcon 的自有图旁并排显示系统emoji对照枚。
+   开关页:/emoji-ab(localStorage: jamony-emoji-ab) */
+html.jamony-emoji-ab .jamony-emoji-ab-b {
+  display: inline-flex !important; /* 覆盖组件内联 display:none */
+}
