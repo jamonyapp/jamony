@@ -45,13 +45,7 @@ const GRADIENTS = [
   "linear-gradient(135deg, #00AAFF, #BBEE00)",
 ]
 
-// 乐器 → emoji 映射（跟 work-detail-page 保持一致）
-const instrumentEmojis: Record<string, string> = {
-  "电吉他": "🎸", "木吉他": "🎸", "贝斯": "🎸",
-  "鼓·小打": "🥁", "键盘乐器": "🎹", "主唱": "🎤",
-  "管乐": "🎷", "弦乐": "🎻", "电子": "🎛️",
-  "民乐": "🪕", "其他": "🎵",
-}
+// 1205: 乐器emoji散表退役,统一走 InstrumentIcon 字典(此表原含旧键木吉他/鼓·小打/电子,字典均已覆盖)
 
 function VinylRecord() {
   return (
@@ -520,7 +514,7 @@ function HighlightsInner() {
           const namedAuthors = authors.filter((a: any) => !a.is_anonymous).sort((a: any, b: any) => Number(a.is_system) - Number(b.is_system))
           const members = namedAuthors.map((a: any) => ({
             name: a.nickname,
-            instrument: instrumentEmojis[a.instrument_category] || "🎵",
+            instrument: a.instrument_category || "其他",
             avatarUrl: a.avatar_url, // 1109: 系统轨(jamony-looper)的 avatar_url=官方logo,后端下发,与作品详情页同源
           }))
           return {

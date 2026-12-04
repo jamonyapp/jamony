@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import { autoMix, type MixTrackInfo } from "@/lib/auto-mix"
 import { FilterSelect } from "@/components/jamony/filter-select"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { useRestrictedDialog } from "@/components/jamony/restricted-dialog"
 
 /* ============ 类型 ============ */
@@ -800,9 +801,9 @@ export default function PublishWorkModal({
                     />
                     <div className="flex flex-wrap content-start justify-center gap-x-5 gap-y-2">
                       {authors.map((a) => (
-                        <span key={a.id} className="text-xl leading-none">{a.instrument}</span>
+                        <span key={a.id} className="leading-none"><InstrumentIcon value={a.instrument} size={22} /></span>
                       ))}
-                      {hasDrumTrack && <span className="text-xl leading-none">🥁</span>}
+                      {hasDrumTrack && <span className="leading-none"><InstrumentIcon value="LOGO" size={22} /></span>}
                     </div>
                   </div>
                 ) : (
@@ -863,9 +864,9 @@ export default function PublishWorkModal({
 
                   <div className="flex flex-wrap justify-center content-start gap-x-5 gap-y-2 w-full">
                     {authors.map((a) => (
-                      <span key={a.id} className="text-xl leading-none">{a.instrument}</span>
+                      <span key={a.id} className="leading-none"><InstrumentIcon value={a.instrument} size={22} /></span>
                     ))}
-                    {hasDrumTrack && <span className="text-xl leading-none">🥁</span>}
+                    {hasDrumTrack && <span className="leading-none"><InstrumentIcon value="LOGO" size={22} /></span>}
                   </div>
                 </div>
                 )}
@@ -1004,7 +1005,7 @@ export default function PublishWorkModal({
                       className="rounded-full px-3 py-1 text-sm"
                       style={{ backgroundColor: "#1C1C1C", color: "#8A8A8A" }}
                     >
-                      🥁 jamony-looper
+                      <InstrumentIcon value="LOGO" size={18} className="align-[-3px]" /> jamony-looper
                     </span>
                   )}
                   {anonymousCount > 0 && (

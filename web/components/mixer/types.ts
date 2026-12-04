@@ -1,7 +1,7 @@
 export interface MixerTrack {
   id: string
   name: string // 用户名
-  instrument: string // emoji
+  instrument: string // 乐器键或 "LOGO"(1205 起统一,渲染走 InstrumentIcon 字典)
   wavUrl: string
   duration: number // 秒
   color: string // 轨颜色

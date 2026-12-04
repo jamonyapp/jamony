@@ -6,6 +6,7 @@ import { Headphones, Crown, Lock, Loader2, Check, UserCheck, X, ShieldAlert, Che
 import { useAuth } from "@/lib/auth-context"
 import { Avatar } from "@/components/jamony/avatar"
 import { UserPopover } from "@/components/jamony/user-popover"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { RoomPasswordModal } from "@/components/room-password-modal"
 import { useJamonyDialog } from "@/components/jamony/dialog"
 
@@ -155,7 +156,7 @@ export function RoomDetailClient() {
               {room.style || "通用"}
             </span>
             <span className="text-xs" style={{ color: "#8A8A8A" }}>
-              🎸 {room.musician_count}/{room.max_musicians} · 🎧 {room.listener_count}
+              <InstrumentIcon value="电吉他" size={16} className="align-[-3px]" /> {room.musician_count}/{room.max_musicians} · <InstrumentIcon value="听众" size={16} className="align-[-3px]" /> {room.listener_count}
             </span>
           </div>
 
@@ -241,7 +242,7 @@ export function RoomDetailClient() {
             <button onClick={() => handleJoin("listener")} disabled={joinState !== "idle"}
               className="flex w-full items-center justify-center gap-2 rounded-[10px] border px-6 py-2.5 text-sm font-medium transition-colors hover:bg-white/5"
               style={{ borderColor: "#2A2A2A", color: "#B0B0B0" }}>
-              🎧 作为听众进入
+              <InstrumentIcon value="听众" size={18} className="align-[-3px]" /> 作为听众进入
             </button>
           </div>
           )}

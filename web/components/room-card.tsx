@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Crown, Lock, User, Headphones } from "lucide-react"
 import type { Room } from "@/lib/rooms-data"
 import { Avatar } from "@/components/jamony/avatar"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { ProficiencyBadge } from "@/components/proficiency-badge"
 
 export function RoomCard({ room, onSelect }: { room: Room; onSelect?: () => void }) {
@@ -94,8 +95,8 @@ export function RoomCard({ room, onSelect }: { room: Room; onSelect?: () => void
           <Crown className="h-3 w-3" />房主
         </span>
       </div>
-      <div className="flex items-center gap-1 text-lg leading-none">
-        {room.instruments.map((inst, i) => (<span key={i} aria-hidden>{inst}</span>))}
+      <div className="flex items-center gap-1 leading-none">
+        {room.instruments.map((inst, i) => (<span key={i} aria-hidden><InstrumentIcon value={inst} size={20} /></span>))}
       </div>
     </button>
   )

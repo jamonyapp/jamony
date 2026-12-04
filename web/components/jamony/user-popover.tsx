@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowRight, Flag, ImagePlus } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { FollowButton } from "@/components/jamony/follow-button"
 import { Avatar } from "@/components/jamony/avatar"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { useDM } from "@/lib/dm-context"
 import { useAuth } from "@/lib/auth-context"
 import { displayShort, splitRegion } from "@/lib/regions"
@@ -172,16 +173,11 @@ export function UserPopover({
     setLoading(false)
   }
 
-  const instrumentIcon: Record<string, string> = {
-    "原声吉他": "🎸", "电吉他": "🎸", "贝斯": "🎸",
-    "打击乐器": "🥁", "键盘乐器": "🎹", "主唱": "🎤",
-    "弦乐": "🎻", "管乐": "🎷", "民乐": "🪕", "其他": "🎵", "听众": "🎧",
-  }
-
   const cat = user?.instrument_category || ""
   // 1127 两级判定·用户级: 系统用户(is_system 官方标记,id===0 严格相等双保险,改名不影响)→LOGO 渲染圆形logo
+  // 1205: 散表退役,统一走 InstrumentIcon 字典(LOGO/自有图/emoji兜底三层)
   const isLooperUser = !!user?.is_system || user?.id === 0
-  const icon = isLooperUser ? "LOGO" : (instrumentIcon[cat] || "🎵")
+  const icon = isLooperUser ? "LOGO" : cat
 
   // 1105修: 匿名乐手/空昵称无真身可查(by-nickname 404→假"加载失败"), 不包交互直接渲染
   const isAnonymous = !nickname || nickname === "匿名乐手"
@@ -249,11 +245,11 @@ export function UserPopover({
                   {/* 1123 注销降级卡: 已注销=零数据字段,此行不渲染(匿名化后字段已空,孤零零icon也不给) */}
                   {!user.deleted && (
                     <p className="jamony-tip-host mt-0.5 flex items-center gap-1 text-[12px]" style={{ color: "#B0B0B0" }}>
-                      <span className="shrink-0">{icon === "LOGO" ? <img src="/jamony_logo.png" alt="jamony-looper" className="h-3 w-3 rounded-full object-cover" /> : icon}</span>
+                      <span className="shrink-0"><InstrumentIcon value={icon} size={16} /></span>
                       <span ref={instrRef} className="min-w-0 truncate">{user.primary_instrument}{user.city ? ` · ${regionDisplay(user.city)}` : ""}</span>
                       {instrClamped && (
                         <span className="jamony-tip left-0 top-full mt-1.5">
-                          {icon === "LOGO" ? <img src="/jamony_logo.png" alt="jamony-looper" className="inline-block h-3 w-3 rounded-full object-cover" /> : icon} {user.primary_instrument}{user.city ? ` · ${user.city}` : ""}
+                          <InstrumentIcon value={icon} size={16} className="align-[-2px]" /> {user.primary_instrument}{user.city ? ` · ${user.city}` : ""}
                         </span>
                       )}
                     </p>

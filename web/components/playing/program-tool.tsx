@@ -49,7 +49,7 @@ function useProgramTracks(roomId: string, program: ProgramData) {
       for (let i = 0; i < tracks.length; i++) {
         const t = tracks[i]
         const mt: MixerTrack = {
-          id: t.id, name: t.name, instrument: "🎵",
+          id: t.id, name: t.name, instrument: "其他",
           wavUrl: trackUrl(roomId, t), duration: 0, color: TRACK_COLORS[i % TRACK_COLORS.length],
         }
         try {

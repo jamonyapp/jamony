@@ -6,6 +6,7 @@ import { Play, Pause, ThumbsUp, MessageCircle, Check, ListMusic, Trash2, Flag, S
 import { ShareMenu } from "@/components/share/share-menu"
 import { usePlayer } from "@/components/jamony/player-context"
 import { LikeButton } from "@/components/jamony/like-button"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { CommentCount } from "@/components/jamony/comment-count"
 import { useComments } from "@/lib/comments-context"
 import { type Track } from "@/lib/jamony-data"
@@ -356,13 +357,7 @@ function WorkDetailInner() {
   }
 
 
-  // 乐器 → emoji（发表时刻乐器快照，固化不受今后改主力乐器影响）
-  const instrumentEmojis: Record<string, string> = {
-    "电吉他": "🎸", "木吉他": "🎸", "贝斯": "🎸",
-    "鼓·小打": "🥁", "打击乐器": "🥁", "键盘乐器": "🎹", "主唱": "🎤",
-    "管乐": "🎷", "弦乐": "🎻", "电子": "🎛️",
-    "民乐": "🪕", "其他": "🎵",
-  }
+  // 1205: 乐器emoji散表退役,统一走 InstrumentIcon 字典(原表新旧键+电子,字典均已覆盖;快照固化语义不变)
 
   // 详情行
   const detailRows = [
@@ -372,10 +367,10 @@ function WorkDetailInner() {
     // 1127 欢哥拍板(实例20260706-111): 乐器行从署名快照取(有is_system维度)——looper项出圆形logo,
     // 文案同步「乐器」→「参与乐器」(准确语义=真人参与合奏的乐器,非「能听到什么乐器」;匿名乐手乐器照显示=乐器维度非身份维度)
     { label: "参与乐器", value: workAuthors.length > 0
-      ? <>{[...workAuthors].sort((a: any, b: any) => Number(a.is_system) - Number(b.is_system)).map((a: any, i: number) => a.is_system
-          ? <img key={i} src="/jamony_logo.png" alt="jamony-looper" className="mr-1.5 inline-block h-3.5 w-3.5 rounded-full object-cover align-[-2px]" />
-          : <span key={i} className="mr-1.5">{instrumentEmojis[a.instrument_category] ?? "🎵"}</span>)}</>
-      : track.instruments.map(cat => instrumentEmojis[cat] ?? "🎵").join("  ") },
+      ? <>{[...workAuthors].sort((a: any, b: any) => Number(a.is_system) - Number(b.is_system)).map((a: any, i: number) => (
+          <InstrumentIcon key={i} value={a.is_system ? "LOGO" : (a.instrument_category || "其他")} size={18} className="mr-1.5 align-[-2px]" />))}</>
+      : <>{track.instruments.map((cat: string, i: number) => (
+          <InstrumentIcon key={i} value={cat} size={18} className="mr-1.5 align-[-2px]" />))}</> },
     { label: "发表时间", value: track.date },
     { label: "时长", value: track.duration },
   ]

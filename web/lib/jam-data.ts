@@ -106,14 +106,7 @@ export type RecordingSession = {
 }
 
 // 乐器分类 → emoji（与右栏成员卡片映射一致）
-export function instrumentEmoji(category: string): string {
-  const map: Record<string, string> = {
-    "原声吉他": "🎸", "电吉他": "🎸", "贝斯": "🎸",
-    "打击乐器": "🥁", "键盘乐器": "🎹", "主唱": "🎤",
-    "弦乐": "🎻", "管乐": "🎷", "民乐": "🪕", "其他": "🎵", "听众": "🎧",
-  }
-  return map[category] || "🎵"
-}
+// 1205: instrumentEmoji 散表函数退役——渲染层统一走 InstrumentIcon 字典(-components/jamony/instrument-icon)
 
 export type ChatMessage = {
   id: string

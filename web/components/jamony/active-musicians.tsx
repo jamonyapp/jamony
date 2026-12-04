@@ -6,20 +6,7 @@ import { useRouter } from "next/navigation"
 import { FollowButton } from "@/components/jamony/follow-button"
 import { Avatar } from "@/components/jamony/avatar"
 import { UserPopover } from "@/components/jamony/user-popover"
-
-const INSTRUMENT_ICON: Record<string, string> = {
-  "电吉他": "🎸",
-  "原声吉他": "🎸",
-  "贝斯": "🎸",
-  "打击乐器": "🥁",
-  "键盘乐器": "🎹",
-  "主唱": "🎤",
-  "萨克斯": "🎷",
-  "弦乐": "🎻",
-  "管乐": "🎷",
-  "民乐": "🪕",
-  "听众": "🎧",
-}
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 
 const GRADIENTS = [
   "linear-gradient(135deg, #00AAFF, #9933FF)",
@@ -139,8 +126,8 @@ export function ActiveMusicians() {
                   <span className="max-w-full truncate text-[13px] font-medium text-white">
                     <UserPopover nickname={m.nickname}>{m.nickname}</UserPopover>
                   </span>
-                  <span className="text-[18px] leading-none text-[#8A8A8A]">
-                    {INSTRUMENT_ICON[m.instrument_category] || "🎵"}
+                  <span className="leading-none">
+                    <InstrumentIcon value={m.instrument_category} size={22} />
                   </span>
                   <FollowButton targetUserId={m.id} size="small" />
                 </div>

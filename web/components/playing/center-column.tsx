@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Circle, Square, ChevronDown, ChevronLeft, ChevronRight, Disc3, Headphones, ArrowRight, Download, Ban, Check, X, ChevronUp, SlidersHorizontal, Play, Pause, Printer, Search, Hourglass, Repeat, SkipBack, Trash2 } from "lucide-react"
-import { instrumentEmoji, type RecordingSession, type Track, type RoomScore, type GpMix } from "@/lib/jam-data"
+import { type RecordingSession, type Track, type RoomScore, type GpMix } from "@/lib/jam-data"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { MixerFullscreen } from "@/components/mixer/mixer-fullscreen"
 import { MixerMini } from "@/components/mixer/mixer-mini"
 import { useMixerEngine, type MixerDraft } from "@/hooks/useMixerEngine"
@@ -740,7 +741,7 @@ function RecordingPanel({
       const tracks: MixerTrack[] = source.map((t, i) => ({
         id: String(t.id),
         name: t.nickname,
-        instrument: t.is_system ? "LOGO" : instrumentEmoji(t.instrument_category), // 1127 欢哥令: looper 轨弃🥁(不止鼓机,承载魔盒全家)→ 混音器渲染层遇 LOGO 渲染 jamony logo
+        instrument: t.is_system ? "LOGO" : t.instrument_category, // 1127 欢哥令: looper 轨弃🥁→LOGO; 1205 起传乐器键,渲染层统一 InstrumentIcon 字典
         wavUrl: `/api/rooms/${roomId}/sessions/${mixerSessionId}/tracks/${t.id}/download`,
         duration: 0,
         color: TRACK_COLORS[i % TRACK_COLORS.length],
@@ -1375,7 +1376,7 @@ function RecordingPanel({
           roomStyle={roomStyle || ""}
           authors={auth
             .filter(t => !t.is_system && t.allow_attribution !== false)
-            .map(t => ({ id: String(t.id), name: t.nickname, anonymous: false, instrument: instrumentEmoji(t.instrument_category) }))}
+            .map(t => ({ id: String(t.id), name: t.nickname, anonymous: false, instrument: t.instrument_category }))}
           anonymousCount={auth.filter(t => !t.is_system && t.allow_attribution === false).length}
           hasDrumTrack={auth.some(t => t.is_system === true)}
           roomId={roomId}
@@ -1610,7 +1611,7 @@ function TrackRow({
   // 待确认的选择（①② 选完需弹窗确认才写死；③ 直接提交）
   const [pending, setPending] = useState<{ field: "allow_use" | "allow_attribution"; value: boolean } | null>(null)
 
-  const emoji = track.is_system ? "LOGO" : instrumentEmoji(track.instrument_category) // 1127 两级判定: 轨级 is_system→LOGO(渲染层出圆形logo)
+  const emoji = track.is_system ? "LOGO" : track.instrument_category // 1127 两级判定: 轨级 is_system→LOGO; 1205 起传键,渲染走字典
 
   function handleSelect(field: "allow_use" | "allow_attribution" | "allow_download", value: boolean) {
     if (field === "allow_download") {
@@ -1626,7 +1627,7 @@ function TrackRow({
 
   return (
     <div className="flex items-center gap-2.5 rounded-[8px] px-2 py-1 text-xs">
-      <span>{emoji === "LOGO" ? <img src="/jamony_logo.png" alt="jamony-looper" className="h-3 w-3 rounded-full object-cover" /> : emoji}</span>
+      <span><InstrumentIcon value={emoji} size={16} /></span>
       <span className="w-20 shrink-0 font-medium">{track.nickname}</span>
 
       {/* 三个授权下拉（只有自己可见） */}

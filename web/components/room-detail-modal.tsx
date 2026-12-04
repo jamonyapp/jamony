@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context"
 import { useRoomSession } from "@/lib/room-session"
 import { waitJamsoulDead } from "@/lib/jamsoul-wait"
 import { Avatar } from "@/components/jamony/avatar"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { UserPopover } from "@/components/jamony/user-popover"
 import { RoomPasswordModal } from "@/components/room-password-modal"
 import { SwitchRoomDialog } from "@/components/switch-room-dialog"
@@ -322,7 +323,7 @@ export function RoomDetailModal({
                 <button onClick={() => handleJoin("listener")} disabled={joining}
                   className="flex w-full items-center justify-center gap-2 rounded-[10px] border px-6 py-2.5 text-sm font-medium transition-colors hover:bg-white/5"
                   style={{ borderColor: "#2A2A2A", color: "#B0B0B0" }}>
-                  🎧 作为听众进入
+                  <InstrumentIcon value="听众" size={18} className="align-[-3px]" /> 作为听众进入
                 </button>
               </>
             ) : myRole === "musician" ? (
@@ -339,7 +340,7 @@ export function RoomDetailModal({
             ) : (
               <>
                 <div className="text-center text-sm py-2" style={{ color: "#FF33AA" }}>
-                  🎧 你正在旁听
+                  <InstrumentIcon value="听众" size={18} className="align-[-3px]" /> 你正在旁听
                 </div>
                 <button onClick={() => { onClose(); router.push(`/room/${roomId}/playing`) }}
                   className="flex w-full items-center justify-center rounded-[10px] px-6 py-2.5 text-sm font-semibold transition-opacity hover:opacity-90 active:scale-[0.97]"

@@ -2,12 +2,13 @@
 
 import type React from "react"
 import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { MIXER_COLORS } from "./types"
 
 interface ChannelStripProps {
   id: string
   name: string
-  instrument: React.ReactNode
+  instrument: string | React.ReactNode // 字符串=乐器键或"LOGO"(走字典);ReactNode=直渲(Master轨AudioLines等非乐器装饰)
   color: string
   isMaster?: boolean
   playing: boolean
@@ -281,8 +282,8 @@ function ChannelStripImpl({
 
       {/* 轨道名 */}
       <div className="flex w-full flex-col items-center gap-0.5">
-        <span className="text-base leading-none">
-          {instrument === "LOGO" ? <img src="/jamony_logo.png" alt="jamony-looper" className="h-4 w-4 rounded-full object-cover" /> : instrument}
+        <span className="leading-none">
+          {typeof instrument === "string" ? <InstrumentIcon value={instrument} size={20} /> : instrument}
         </span>
         <span className="w-full truncate text-center text-[10px]" style={{ color: MIXER_COLORS.text }}>{isMaster ? "Master" : name}</span>
       </div>
