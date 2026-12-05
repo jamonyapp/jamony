@@ -1453,17 +1453,19 @@ function SessionCard({
   return (
     <div className="rounded-[10px] border border-border bg-secondary">
       {/* 头部：段落信息 + 倒计时 + 发表按钮 + 展开（纤细版，欢哥 0923 瘦身） */}
-      <div className="flex items-center justify-between px-3 py-1.5">
-        <div className="flex items-center gap-1.5">
+      {/* 1205 欢哥批三件:①紫序号方块删除(与「段落 N」重复),段落名染浅紫(=原方块数字色)名字兼序号;
+          ②授权后垃圾箱出现曾把右簇挤到一字一行竖排(宽度账本≈525px,窗口≥1175才单行)——头部 flex-wrap+
+          右簇 shrink-0+nowrap 保险丝:按钮永不碎折,真窄时整组完整下坠第二行右对齐;③meta 截断防左簇溢出 */}
+      <div className="flex flex-wrap items-center justify-between px-3 py-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           <button onClick={onToggle} className="flex items-center gap-2 text-left text-xs transition-colors hover:opacity-80">
-            <span className="grid size-5 place-items-center rounded-[6px] bg-primary/20 text-[10px] font-bold text-brand-purple">{session.index}</span>
-            <span>
-              <span className="font-medium">段落 {session.index}</span>
-              <span className="ml-2 text-[11px] text-muted-foreground">{session.duration} · {session.tracks.filter(t => !t.is_system).length} 人</span>
+            <span className="min-w-0">
+              <span className="font-medium text-[#b366ff]">段落 {session.index}</span>
+              <span className="ml-2 truncate text-[11px] text-muted-foreground">{session.duration} · {session.tracks.filter(t => !t.is_system).length} 人</span>
             </span>
           </button></div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2.5 whitespace-nowrap">
           {/* 倒计时 —— 全员共看一个，显示在去发表按钮左边 */}
           {showCountdown && (
             <span className="font-mono text-[11px] text-brand-pink">{fmt(remaining)} 后默认授权+署名</span>
@@ -1477,14 +1479,14 @@ function SessionCard({
             </>
           )}
           {/* 1025 欢哥定稿: 授权入口显性化——置于发表按钮之前,点击照常弹授权抽屉 */}
-          <button onClick={onToggle} className="flex items-center gap-1 rounded-md bg-brand-pink/75 px-2.5 py-1 text-[11px] font-bold text-white transition-transform hover:scale-[1.03]">
+          <button onClick={onToggle} className="flex items-center justify-center gap-1 rounded-md bg-brand-pink/75 px-2.5 py-1 text-[11px] font-bold text-white transition-transform hover:scale-[1.03]">
             授权
             <ChevronDown className={`size-3 transition-transform ${open ? "rotate-180" : ""}`} />
           </button>
           {/* 1029 欢哥：试听入口从卡片左端 icon 迁到按钮行（授权后/去发表前），绿色胶囊同去发表款 */}
           {onPreview && (
             <button type="button" onClick={onPreview}
-              className="flex items-center gap-1 rounded-md bg-brand-purple-deep px-3 py-1 text-xs font-bold text-white transition-all duration-200 hover:scale-[1.03]"
+              className="flex items-center justify-center gap-1 rounded-md bg-brand-purple-deep px-2.5 py-1 text-[11px] font-bold text-white transition-all duration-200 hover:scale-[1.03]"
               aria-label="试听混音">
               <Headphones className="size-3" />
               试听
@@ -1500,21 +1502,21 @@ function SessionCard({
             const isMine = isClaimed && session.publisher_user_id === currentUserId
             const isOthers = isClaimed && !isMine
             if (session.status === "published") return (
-              <button disabled className="cursor-not-allowed rounded-md bg-brand-green/40 px-3 py-1 text-xs font-bold text-white opacity-60">
+              <button disabled className="flex items-center justify-center cursor-not-allowed rounded-md bg-brand-green/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-60">
                 已发表
               </button>
             )
             if (isOthers || claiming) return (
-              <button disabled className={`cursor-not-allowed rounded-md bg-brand-blue/40 px-3 py-1 text-xs font-bold text-white opacity-40 ${claiming ? "animate-pulse" : ""}`}>
+              <button disabled className={`flex items-center justify-center cursor-not-allowed rounded-md bg-brand-blue/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-40 ${claiming ? "animate-pulse" : ""}`}>
                 {claiming ? "占位中" : "发表中"}
               </button>
             )
-            // F 态·四道闸第二道(1126 欢哥拍板):段落时长<1分钟=深蓝「去发表」——brand-blue-deep #0055cc,
-            // 不与任何现有按钮撞色;悬停=HoverTip(fixed 定位穿透列表裁剪域,视觉=回到房间 tip 同款12px)
+            // F 态·四道闸第二道(1126 欢哥拍板):段落时长<1分钟——1205 欢哥令改黑底灰边灰字(原深蓝#0055cc+白字),
+            // 悬停=HoverTip(fixed 定位穿透列表裁剪域,视觉=回到房间 tip 同款12px)
             if (tooShortForPublish) return (
               <HoverTip label={`该段落时长 ${durationSecs} 秒，不足 1 分钟，无法发表。`}>
                 <button disabled
-                  className="cursor-not-allowed rounded-md bg-brand-blue-deep px-3 py-1 text-xs font-bold text-white opacity-90"
+                  className="flex items-center justify-center cursor-not-allowed rounded-md border border-white/50 bg-secondary px-2.5 py-1 text-[11px] font-bold text-white/50"
                 >
                   去发表
                 </button>
@@ -1525,7 +1527,7 @@ function SessionCard({
                 <button
                   onClick={() => onPublishEntry?.(session)}
                   disabled={!canPublish || !onPublishEntry}
-                  className={`rounded-md px-3 py-1 text-xs font-bold text-white transition-all duration-200 ${
+                  className={`flex items-center justify-center rounded-md px-2.5 py-1 text-[11px] font-bold text-white transition-all duration-200 ${
                     canPublish
                       ? `${isMine ? "bg-brand-green" : "bg-brand-blue"} hover:scale-[1.03]`
                       : "cursor-not-allowed bg-brand-blue/40 opacity-40"
