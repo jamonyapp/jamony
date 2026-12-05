@@ -42,6 +42,8 @@ deploy/*
 !deploy/nginx-s-share-site.conf
 !deploy/nginx-support.conf
 !deploy/jack.service
+!deploy/build-web.sh
+!deploy/deploy-web.sh
 build-gui/
 build-nox/
 jamulus.sln
