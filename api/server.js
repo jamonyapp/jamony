@@ -4070,6 +4070,13 @@ app.post('/api/rooms/:code/sessions/:sid/claim-publish', requireAuth, async (req
     )
     if (ownTrack.rows.length === 0) return res.status(403).json({ ok: false, msg: '只有本段落的乐手可以发表' })
 
+    // ⭐ 1205 欢哥批:在房复查(堵退房前乐手 API 直打缝隙——轨是历史事实不随退房删,人得在房;
+    //   delete 端点 3914 同款三行。退房又回来=join 重建 member 行,资格自然恢复)
+    const memberClaim = await pool.query('SELECT role FROM room_members WHERE room_id=$1 AND user_id=$2', [roomId, userId])
+    if (memberClaim.rows.length === 0 || memberClaim.rows[0].role !== 'musician') {
+      return res.status(403).json({ ok: false, msg: '你已离开该作品所在房间，无法发表。' })
+    }
+
     // 原子化更新：只有 publisher_user_id 为 NULL 时才能写入
     const result = await pool.query(
       "UPDATE recording_sessions SET publisher_user_id=$1, claimed_at=NOW() WHERE id=$2 AND publisher_user_id IS NULL AND status='authorizing' RETURNING *",
@@ -4173,6 +4180,12 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
       [sessionId, req.userId]
     )
     if (ownTrackPub.rows.length === 0) return res.status(403).json({ ok: false, msg: '只有本段落的乐手可以发表' })
+
+    // ⭐ 1205 欢哥批:在房复查同款(claim 有这道闸,绕到 publish 直打也拦;退房者无法从房外走完发表全流程)
+    const memberPub = await pool.query('SELECT role FROM room_members WHERE room_id=$1 AND user_id=$2', [roomId, req.userId])
+    if (memberPub.rows.length === 0 || memberPub.rows[0].role !== 'musician') {
+      return res.status(403).json({ ok: false, msg: '你已离开该作品所在房间，无法发表。' })
+    }
 
     // ⭐ 1029 硬闸(欢哥铁律): 作品不能是纯伴奏/纯looper——无真人乐手授权使用时拒绝发表
     //    (前端 canPublish 同口径; 此处防 curl 直打绕过前端灰)

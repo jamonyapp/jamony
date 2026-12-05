@@ -1498,9 +1498,10 @@ function SessionCard({
               试听
             </button>
           )}
-          {/* 2026 去发表6态（欢哥定稿，全3字文案无站位跳动）：
+          {/* 2026 去发表7态（欢哥定稿，全3字文案无站位跳动）：
               A 未全员授权=灰「去发表」 / B 可点 / C 「占位中」(竞态瞬间) / D 他人持锁=「发表中」 / E 已发表
-              F 段落时长<1分钟=橙「去发表」(1126 四道闸第二道:亮色警示非行动色,悬停带秒数)。
+              F 段落时长<1分钟(1126 四道闸第二道,1205改灰框灰字,悬停带秒数)
+              G 本段无我的有效分轨(1205 定版:权重=个人资格>段落时长,排F前;UI=F同款灰框灰字,悬停说明;点击零请求)
               点击=面板层抢锁→直开发表混音器（原确认弹窗与发表卡入口已上移退役） */}
           {(() => {
             const claiming = claimingId === session.id
@@ -1516,6 +1517,18 @@ function SessionCard({
               <button disabled className={`flex items-center justify-center cursor-not-allowed rounded-md bg-brand-blue/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-40 ${claiming ? "animate-pulse" : ""}`}>
                 {claiming ? "占位中" : "发表中"}
               </button>
+            )
+            // G 态(1205 欢哥定版):本段无我的非系统轨(能量检测未过/没录)——身份权重高于时长,先判人再判段;
+            // UI=F 态同款(bg-secondary+border/字white/50),仅悬停文案不同;点击不再发 claim(原假蓝钮点完才吃403)
+            const myTrackHere = session.tracks.some(t => !t.is_system && t.user_id === currentUserId)
+            if (!myTrackHere) return (
+              <HoverTip label="仅本段落中存在有效分轨的用户可发表">
+                <button disabled
+                  className="flex items-center justify-center cursor-not-allowed rounded-md border border-white/50 bg-secondary px-2.5 py-1 text-[11px] font-bold text-white/50"
+                >
+                  去发表
+                </button>
+              </HoverTip>
             )
             // F 态·四道闸第二道(1126 欢哥拍板):段落时长<1分钟——1205 欢哥令改黑底灰边灰字(原深蓝#0055cc+白字),
             // 悬停=HoverTip(fixed 定位穿透列表裁剪域,视觉=回到房间 tip 同款12px)
