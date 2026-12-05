@@ -17,7 +17,7 @@ import { useSpaceControl } from "@/hooks/useSpaceControl"
 // 病根:jamony-tip 是 absolute 挂在按钮父级——session 列表 overflow-y-auto 容器会裁剪 absolute 子元素
 // (overflow 裁剪看 DOM 祖先链,与 z-index 无关,z-[1100] 救不了)。正解=tip 用 fixed 定位(脱离裁剪域),
 // 坐标由 JS 量按钮 rect。复用组件:SessionCard F 态(时长不足) + TrackRow 下载/准备中/禁下载。
-function HoverTip({ label, children, align = "center" }: { label: string; children: React.ReactNode; align?: "center" | "left" }) {
+function HoverTip({ label, children, align = "center", className = "" }: { label: string; children: React.ReactNode; align?: "center" | "left"; className?: string }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const hostRef = useRef<HTMLSpanElement>(null)
   const show = () => {
@@ -26,9 +26,9 @@ function HoverTip({ label, children, align = "center" }: { label: string; childr
     setPos({ x: align === "left" ? r.left : r.left + r.width / 2, y: r.bottom + 6 })
   }
   return (
-    <span ref={hostRef} className="relative inline-flex" onMouseEnter={show} onMouseLeave={() => setPos(null)}>
+    <span ref={hostRef} className={`relative inline-flex ${className}`} onMouseEnter={show} onMouseLeave={() => setPos(null)}>
       {children}
-      {pos && (
+      {pos && label && (
         <span
           className="pointer-events-none fixed z-[2000] -translate-x-1/2 whitespace-nowrap rounded border bg-black px-1.5 py-0.5 text-xs text-white"
           style={{ borderColor: "#333", left: pos.x, top: pos.y, transform: align === "left" ? "none" : undefined }}
@@ -1214,16 +1214,15 @@ function RecordingPanel({
             <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 rounded-[8px] bg-brand-pink/70 px-3 py-0 text-xs font-medium leading-tight shadow-md text-white">
               <Disc3 className="size-3 shrink-0" />
               {recToast}
-              {/* 1028 欢哥：5s 自动淡出前可随时手动关 */}
-              <span className="jamony-tip-host absolute right-1.5">
+              {/* 1028 欢哥：5s 自动淡出前可随时手动关(1205:气泡迁 HoverTip——原 absolute 版被抽屉体 overflow-hidden 裁剪) */}
+              <HoverTip label="关闭" className="absolute right-1.5">
                 <button
                   onClick={() => { if (recToastTimer.current) clearTimeout(recToastTimer.current); setRecToast('') }}
                   className="grid size-4 place-items-center rounded-[6px] text-white/70 transition-colors hover:bg-white/15 hover:text-white"
                 >
                   <X className="size-2.5" />
                 </button>
-                <span className="jamony-tip bottom-full right-0 mb-1.5">关闭</span>
-              </span>
+              </HoverTip>
             </div>
           )}
           {/* 录音记录 —— 可滚动 */}
@@ -1522,8 +1521,14 @@ function SessionCard({
                 </button>
               </HoverTip>
             )
+            // 1205 欢哥批:熄灭态气泡从 jamony-tip(absolute,被列表容器裁剪截尾)迁 HoverTip(fixed z-2000 穿裁剪)
+            // ——段落6 实测:只看到「无人授权使」后半被吃;HoverTip 空 label 不出(可点态无气泡,行为不变)
             return (
-              <span className="jamony-tip-host relative inline-flex">
+              <HoverTip label={!canPublish
+                ? (session.all_locked
+                    ? "作品必须有真人乐手授权参与——无人授权使用时无法发表"
+                    : "等待所有乐手完成使用授权（倒计时结束自动默认授权）")
+                : ""}>
                 <button
                   onClick={() => onPublishEntry?.(session)}
                   disabled={!canPublish || !onPublishEntry}
@@ -1535,20 +1540,13 @@ function SessionCard({
                 >
                   {isMine ? "发表中" : "去发表"}
                 </button>
-                {!canPublish && (
-                  <span className="jamony-tip top-full left-1/2 -translate-x-1/2 mt-1.5">
-                    {session.all_locked
-                      ? "作品必须有真人乐手授权参与——无人授权使用时无法发表"
-                      : "等待所有乐手完成使用授权（倒计时结束自动默认授权）"}
-                  </span>
-                )}
-              </span>
+              </HoverTip>
             )
           })()}
           {/* 1028 死角第二层: 门槛原挂 canPublish(=有人授权才出按钮)——0人授权/全员禁用的段永远无按钮,
               ownerless 修复改了 disabled 却改不到"不出生"。渲染门槛=canDelete(已含授权者∨无主全判定) */}
           {canDelete && (
-            <span className="jamony-tip-host relative inline-flex">
+            <HoverTip label="删除该录音">
               <button
                 onClick={() => canDelete && setDelConfirm(true)}
                 disabled={!canDelete}
@@ -1556,10 +1554,7 @@ function SessionCard({
               >
                 <Trash2 className="size-3.5" />
               </button>
-              <span className="jamony-tip top-full left-1/2 -translate-x-1/2 mt-1.5">
-                {canDelete ? "删除该录音" : "未授权使用该录音（视为放弃），无权删除"}
-              </span>
-            </span>
+            </HoverTip>
           )}
         </div>
       </div>
