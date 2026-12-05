@@ -188,6 +188,22 @@ function writeCloseBehavior(action) {
   catch (e) { console.log('[jamony] 关闭方式写入失败:', e.message) }
 }
 
+// jamony 1205 缓存池上限(欢哥定稿:网易云同款主权设置——默认1GB,用户可选512MB~10GB共11档;改后重启生效)
+// disk-cache-size=启动期参数,设了就顶替 Chromium 自动配额;缩容时 Chromium 按 LRU 自动裁到新上限
+const CACHE_CAP_FILE = path.join(app.getPath('userData'), 'cache-cap.json')
+const CACHE_CAP_DEFAULT_MB = 1024
+const CACHE_CAP_OPTIONS_MB = [512, 1024, 2048, 3072, 4096, 5120, 6144, 7168, 8192, 9216, 10240]
+let cacheCapMB = CACHE_CAP_DEFAULT_MB
+function readCacheCap() {
+  try {
+    const v = JSON.parse(fs.readFileSync(CACHE_CAP_FILE, 'utf8')).capMB
+    if (Number.isFinite(v) && CACHE_CAP_OPTIONS_MB.includes(v)) cacheCapMB = v
+  } catch (_) {}
+}
+readCacheCap()
+// 必须在 app ready 前挂(缓存池开工时读)——本块处于模块顶层,先于 whenReady 执行
+app.commandLine.appendSwitch('disk-cache-size', String(cacheCapMB * 1024 * 1024))
+
 // jamony 10-02: Mac 帮助菜单外链（欢哥后续做官网/FAQ页后改这里即可）
 // 1124: FAQ 落户独立帮助中心 support.jamonyapp.com(原指 app 域 /faq;老壳由 nginx 301 兜底)
 const HELP_SITE_URL = 'https://jamonyapp.com'
@@ -1209,6 +1225,22 @@ ipcMain.handle('set-close-behavior', (_event, enabled) => {
   else destroyTray()
   console.log('[jamony] 设置页切换关闭方式:', closeBehavior)
   return on
+})
+
+// ═══ 1205 缓存主权(设置页「jamony设置」节,Win+Mac 同款):占用查询/一键清理/上限读写 ═══
+ipcMain.handle('get-cache-size', async () => {
+  try { return await session.defaultSession.getCacheSize() } catch (e) { console.log('[jamony] 缓存占用查询失败:', e.message); return -1 }
+})
+ipcMain.handle('clear-cache', async () => {
+  try { await session.defaultSession.clearCache(); console.log('[jamony] 设置页清理缓存完成'); return true } catch (e) { console.log('[jamony] 清理缓存失败:', e.message); return false }
+})
+ipcMain.handle('get-cache-cap', () => cacheCapMB)
+ipcMain.handle('set-cache-cap', (_event, mb) => {
+  if (!CACHE_CAP_OPTIONS_MB.includes(mb)) return cacheCapMB
+  cacheCapMB = mb
+  try { fs.writeFileSync(CACHE_CAP_FILE, JSON.stringify({ capMB: cacheCapMB })) } catch (e) { console.log('[jamony] 缓存上限写入失败:', e.message) }
+  console.log('[jamony] 缓存上限 =', mb, 'MB(重启 jamony 后生效)')
+  return cacheCapMB
 })
 
 // ══════════════════════════════════════

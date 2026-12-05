@@ -86,6 +86,11 @@ contextBridge.exposeInMainWorld('jamonyAPI', {
   platform: process.platform,
   getCloseBehavior: () => ipcRenderer.invoke('get-close-behavior'),
   setCloseBehavior: (enabled) => ipcRenderer.invoke('set-close-behavior', enabled),
+  // 1205 缓存主权(欢哥定稿,设置页「jamony设置」节,Win+Mac 同款):占用查询/一键清理/上限读写
+  getCacheSize: () => ipcRenderer.invoke('get-cache-size'),
+  clearCache: () => ipcRenderer.invoke('clear-cache'),
+  getCacheCap: () => ipcRenderer.invoke('get-cache-cap'),
+  setCacheCap: (mb) => ipcRenderer.invoke('set-cache-cap', mb),
 })
 
 // 拦截网页的 window.postMessage，如果内容是 JOIN_ROOM 则转发到主进程

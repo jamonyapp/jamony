@@ -682,6 +682,12 @@ function RecordingPanel({
   const [expanded, setExpanded] = useState<number | null>(null)
   const [mixerSessionId, setMixerSessionId] = useState<number | null>(null)
   const [mixerMinimized, setMixerMinimized] = useState(false)
+  // 1205 欢哥批:mini窗刷新豁免——恢复态存 sessionStorage(本标签页域:刷新继承/新标签不继承/关页自清)
+  // 段落删除检查=点击最大化时(欢哥裁):在→秒显;不在→混音器位显示「段落X 已被删除」
+  const [mixerDeletedIdx, setMixerDeletedIdx] = useState<number | null>(null)
+  const [restoredIdx, setRestoredIdx] = useState<number | null>(null)
+  const mixerRestoreTriedRef = useRef(false)
+  const mixerRestorePendingRef = useRef(false)
   // 1026 双混音器（欢哥方案一）：preview=房间内回放（拉全部能量轨）；publish=抢锁后的创作面（拉授权轨∪looper）
   // 混音器本体全量统一（定位器/循环/复位两模式同享），差异只在轨道集合与发表权限
   const [mixerMode, setMixerMode] = useState<"preview" | "publish" | null>(null)
@@ -1083,6 +1089,7 @@ function RecordingPanel({
       }
     }
     setMixerSessionId(null); setMixerMode(null); setMixerMinimized(false)
+    setMixerDeletedIdx(null); setRestoredIdx(null)
     setPublishModalOpen(false); setInjectedMix(null)
     onMixerClose?.() // 1026 使用 presence 释放（挡删除解除）
   }
@@ -1118,6 +1125,48 @@ function RecordingPanel({
     prevMixerSessionRef.current = mixerSessionId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mixerSessionId])
+
+  // 1205 mini窗刷新豁免·写盘:开混音器/切最小化即存恢复态(idx 供段落被删后显示名)
+  const MIXER_RESTORE_KEY = "jamony-mixer-restore"
+  useEffect(() => {
+    try {
+      if (mixerSessionId === null || mixerMode === null) sessionStorage.removeItem(MIXER_RESTORE_KEY)
+      else {
+        const s = sessions.find(x => x.id === mixerSessionId)
+        sessionStorage.setItem(MIXER_RESTORE_KEY, JSON.stringify({ sid: mixerSessionId, mode: mixerMode, minimized: mixerMinimized, idx: s?.index ?? null }))
+      }
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mixerSessionId, mixerMode, mixerMinimized])
+
+  // 1205 mini窗刷新豁免·mount恢复(一次性):恢复 UI 态;音频走缓存头后台回;presence 由上方效应自动重挂
+  useEffect(() => {
+    if (mixerRestoreTriedRef.current) return
+    mixerRestoreTriedRef.current = true
+    try {
+      const raw = sessionStorage.getItem(MIXER_RESTORE_KEY)
+      if (!raw) return
+      const r = JSON.parse(raw)
+      if (typeof r?.sid !== "number" || (r?.mode !== "preview" && r?.mode !== "publish")) return
+      mixerRestorePendingRef.current = true
+      setRestoredIdx(typeof r.idx === "number" ? r.idx : null)
+      setMixerSessionId(r.sid); setMixerMode(r.mode); setMixerMinimized(!!r.minimized)
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // 1205 恢复轻闸(仅恢复瞬间生效):publish 锁易主/已发表→撤恢复落卡片真态;段落消失→保留mini,点击最大化时验(欢哥裁)
+  useEffect(() => {
+    if (!mixerRestorePendingRef.current || sessions.length === 0) return
+    mixerRestorePendingRef.current = false
+    if (mixerMode !== "publish") return
+    const s = sessions.find(x => x.id === mixerSessionId)
+    if (!s) return // 已删:不撤,最大化点击检查接管
+    if (s.publisher_user_id !== currentUserId || s.status === "published") {
+      setMixerSessionId(null); setMixerMode(null); setMixerMinimized(false); setRestoredIdx(null)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessions, mixerSessionId, mixerMode, currentUserId])
 
   // 2026 缝③兜底层：presence 挡常态删除，漏网窗口（断线间隙/事件在途）由「段落消失→优雅退出」兜底
   const mixerHadSessionRef = useRef(false)
@@ -1271,7 +1320,7 @@ function RecordingPanel({
       return (<>
         {!mixerMinimized && (
           <MixerFullscreen
-            sessionLabel={`段落 ${mixerSession?.index}`}
+            sessionLabel={`段落 ${mixerSession?.index ?? restoredIdx ?? "?"}`}
             titleLabel={isPublish ? "发表混音" : "试听混音"}
             footerHint={isPublish
               ? "作品范围：请拖拽左右定位点（分轨区域顶部的绿色小三角），确定发表作品区域。"
@@ -1327,9 +1376,9 @@ function RecordingPanel({
             countdownSec={countdownSec}
           />
         )}
-        {mixerMinimized && (
+        {mixerMinimized && mixerDeletedIdx === null && (
           <MixerMini
-            sessionLabel={`段落 ${mixerSession?.index}`}
+            sessionLabel={`段落 ${mixerSession?.index ?? restoredIdx ?? "?"}`}
             isPlaying={mixerEngine.isPlaying}
             currentTime={mixerEngine.currentTime}
             duration={mixerEngine.duration}
@@ -1338,8 +1387,32 @@ function RecordingPanel({
             onTogglePlay={mixerEngine.togglePlay}
             onSeek={mixerEngine.seek}
             onClose={requestCloseMixer}
-            onFullscreen={() => setMixerMinimized(false)}
+            onFullscreen={() => {
+              // 1205 欢哥裁:段落删除检查放点击最大化时——在→秒显混音器;不在→「段落X 已被删除」态
+              const s = sessions.find(x => x.id === mixerSessionId)
+              if (!s) {
+                setMixerDeletedIdx(typeof mixerSession?.index === "number" ? mixerSession.index : (restoredIdx ?? 0))
+                try { if (mixerSessionId !== null) localStorage.removeItem(draftKey(mixerSessionId)) } catch {}
+                return
+              }
+              setMixerMinimized(false)
+            }}
           />
+        )}
+        {mixerDeletedIdx !== null && (
+          <div className="fixed inset-0 z-[90] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)" }}>
+            <div className="jamony-modal-enter relative w-full max-w-xs rounded-2xl border px-5 py-5 text-center" style={{ backgroundColor: "#0D0D0D", borderColor: "#1A1A1A" }}>
+              <div className="text-sm font-semibold text-white">段落 {mixerDeletedIdx} 已被删除</div>
+              <div className="mt-1.5 text-xs leading-relaxed" style={{ color: "#888" }}>该段落已不存在，无法打开混音器。</div>
+              <button
+                onClick={() => { setMixerDeletedIdx(null); closeMixer() }}
+                className="mt-4 w-full rounded-lg px-4 py-2 text-sm font-bold text-white"
+                style={{ background: "linear-gradient(135deg, #9933FF 0%, #7A2BD9 100%)" }}
+              >
+                关闭
+              </button>
+            </div>
+          </div>
         )}
       </>)
     })()}

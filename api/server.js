@@ -4003,6 +4003,9 @@ app.get('/api/rooms/:code/sessions/:sid/tracks/:tid/download', requireAuth, asyn
     const fstat = await fs.promises.stat(track.file_path)
     res.setHeader('Content-Type', 'audio/wav')
     res.setHeader('Content-Length', fstat.size)
+    // 1205 欢哥批:分轨 WAV 落档归一后内容永不变=不可变资源;强缓存一年+immutable(强刷也吃)——
+    // 混音器刷新/重开零网络秒回;private=涉房间内容不出共享缓存;上限交 Chromium 配额+壳内用户可调
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable')
     if (req.method === 'HEAD') return res.end() // HEAD 探长不流文件（省 53MB 白读盘）
     const stream = fs.createReadStream(track.file_path)
     stream.pipe(res)

@@ -45,13 +45,22 @@ function FieldLabel({ children, hint }: { children: React.ReactNode; hint?: stri
 
 const inputClass = "w-full rounded-[10px] border px-3 py-2.5 text-sm text-white placeholder:text-[#6A6A6A] outline-none transition-colors focus:border-[#9933FF]"
 
-// 1129: 壳的关闭方式接口（electron/preload.js 暴露；仅 Windows 壳有——老壳/浏览器/mac 取不到=不显示该开关）
+// 1129: 壳的关闭方式接口（electron/preload.js 暴露；仅 Windows 壳有——老壳/mac 取不到=不显示该开关）
+// 1205 扩:缓存主权四桥(占用/清理/上限读写,Win+Mac 同款;老壳无=行不显示,3.2.17 起全量)
 type ShellCloseAPI = {
   platform?: string
   getCloseBehavior?: () => Promise<boolean>
   setCloseBehavior?: (enabled: boolean) => Promise<boolean>
+  getCacheSize?: () => Promise<number>
+  clearCache?: () => Promise<boolean>
+  getCacheCap?: () => Promise<number>
+  setCacheCap?: (mb: number) => Promise<number>
 }
 const shellCloseAPI = () => (window as unknown as { jamonyAPI?: ShellCloseAPI }).jamonyAPI
+
+// 1205 缓存池 11 档(欢哥定稿,网易云同款;与壳 main.js CACHE_CAP_OPTIONS_MB 同表)
+const CACHE_CAPS_MB = [512, 1024, 2048, 3072, 4096, 5120, 6144, 7168, 8192, 9216, 10240]
+const capLabel = (mb: number) => (mb >= 1024 ? `${Math.round(mb / 1024)}G` : `${mb}MB`)
 
 export function SettingsPage() {
   const router = useRouter()
@@ -93,6 +102,13 @@ export function SettingsPage() {
   // 1129 Win 关闭方式（欢哥定稿）: 开=点叉只收进系统托盘 / 关=点叉退出；存在本机, 不跟账号走
   const [shellWin, setShellWin] = useState(false)
   const [trayClose, setTrayClose] = useState(false)
+  // 1205 缓存主权(欢哥定稿): 占用数字+一键清理+池上限 11 档推子(默认 1G,重启生效)
+  const [shellCache, setShellCache] = useState(false)
+  const [cacheBytes, setCacheBytes] = useState<number | null>(null)
+  const [cacheCapIdx, setCacheCapIdx] = useState(1) // 默认 1G
+  const [cacheCapSaved, setCacheCapSaved] = useState(false)
+  const [cacheClearing, setCacheClearing] = useState(false)
+  const [cacheCleared, setCacheCleared] = useState(false)
 
   useEffect(() => {
     const api = shellCloseAPI()
@@ -100,6 +116,33 @@ export function SettingsPage() {
     setShellWin(true)
     api.getCloseBehavior().then((v) => setTrayClose(!!v)).catch(() => {})
   }, [])
+
+  useEffect(() => {
+    const api = shellCloseAPI()
+    if (!api?.getCacheSize || !api.clearCache || !api.getCacheCap || !api.setCacheCap) return
+    setShellCache(true)
+    api.getCacheSize().then((b) => setCacheSizeFresh(b)).catch(() => {})
+    api.getCacheCap().then((mb) => { const i = CACHE_CAPS_MB.indexOf(mb); if (i >= 0) setCacheCapIdx(i) }).catch(() => {})
+  }, [])
+
+  const setCacheSizeFresh = (b: number) => setCacheBytes(typeof b === "number" && b >= 0 ? b : null)
+
+  const handleClearCache = async () => {
+    if (cacheClearing) return
+    const api = shellCloseAPI()
+    if (!api?.clearCache) return
+    setCacheClearing(true); setCacheCleared(false)
+    try {
+      const ok = await api.clearCache()
+      if (ok) { setCacheCleared(true); setCacheBytes(0); setTimeout(() => setCacheCleared(false), 3000) }
+    } finally { setCacheClearing(false) }
+  }
+
+  const handleCapSlide = (idx: number) => {
+    setCacheCapIdx(idx); setCacheCapSaved(false)
+    const api = shellCloseAPI()
+    api?.setCacheCap?.(CACHE_CAPS_MB[idx]).then(() => { setCacheCapSaved(true); setTimeout(() => setCacheCapSaved(false), 3000) }).catch(() => {})
+  }
 
   useEffect(() => {
     if (!ready) return
@@ -396,6 +439,68 @@ export function SettingsPage() {
 
         <Divider />
 
+        {(shellCache || shellWin) && (
+          <>
+            {/* ===== jamony 设置(1205 起常显 Win+Mac;欢哥令列于账号管理之上): 缓存主权两行 + Win 托盘开关 ===== */}
+            <SectionTitle>jamony 设置</SectionTitle>
+            {shellCache && (
+              <>
+                {/* 1205 缓存占用+一键清理(欢哥定稿:数字显示+按钮;清理后内容重听走网络重拉) */}
+                <div className="flex items-center justify-between rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] px-4 py-3.5">
+                  <div className="pr-3">
+                    <div className="text-sm text-white">缓存占用 {cacheBytes === null ? "…" : `${(cacheBytes / 1024 / 1024).toFixed(0)} MB`}</div>
+                    <div className="mt-0.5 text-xs" style={{ color: "#6A6A6A" }}>清理后重听的作品与分轨将从网络重新加载。</div>
+                  </div>
+                  <button type="button" onClick={handleClearCache} disabled={cacheClearing}
+                    className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:border-[#3A3A3A] hover:bg-white/5 hover:text-white disabled:opacity-50"
+                    style={{ borderColor: "#2A2A2A", color: "#B0B0B0" }}>
+                    {cacheClearing ? "清理中…" : cacheCleared ? "已清理" : "清理缓存"}
+                  </button>
+                </div>
+                {/* 1205 缓存池推子(欢哥定稿:11档512MB~10G/槽左→右递增/左起紫色填充/圆推子/右侧当前值/默认1G) */}
+                <div className="mt-3 rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] px-4 py-3.5">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm text-white">设置缓存池</div>
+                    <div className="text-sm font-bold" style={{ color: "#9933FF" }}>
+                      {capLabel(CACHE_CAPS_MB[cacheCapIdx])}{cacheCapSaved ? " · 已保存" : ""}
+                    </div>
+                  </div>
+                  <input
+                    type="range" min={0} max={CACHE_CAPS_MB.length - 1} step={1} value={cacheCapIdx}
+                    onChange={(e) => handleCapSlide(Number(e.target.value))}
+                    aria-label="设置缓存池"
+                    className="jamony-range-thumb mt-3 h-1.5 w-full cursor-pointer appearance-none rounded-full outline-none"
+                    style={{ background: `linear-gradient(to right, #9933FF 0%, #9933FF ${(cacheCapIdx / (CACHE_CAPS_MB.length - 1)) * 100}%, #2A2A2A ${(cacheCapIdx / (CACHE_CAPS_MB.length - 1)) * 100}%, #2A2A2A 100%)` }}
+                  />
+                  <div className="mt-2 flex justify-between text-[10px]" style={{ color: "#6A6A6A" }}>
+                    <span>512MB</span><span>10G</span>
+                  </div>
+                  <div className="mt-1.5 text-xs" style={{ color: "#6A6A6A" }}>调整后重启 jamony 生效；缓存满时自动淘汰最久未访问的内容。</div>
+                </div>
+              </>
+            )}
+            {shellWin && (
+              <div className={shellCache ? "mt-3" : ""}>
+                <div className="flex items-center justify-between rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] px-4 py-3.5">
+                  <div className="pr-3">
+                    <div className="text-sm text-white">关闭jamony窗口时最小化到系统托盘</div>
+                    <div className="mt-0.5 text-xs" style={{ color: "#6A6A6A" }}>如不开启，关闭jamony窗口将退出jamony。</div>
+                  </div>
+                  <button type="button" onClick={toggleTrayClose}
+                    className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
+                    style={{ background: trayClose ? "#9933FF" : "#2A2A2A" }}
+                    aria-pressed={trayClose}>
+                    <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform"
+                      style={{ transform: trayClose ? "translateX(20px)" : "translateX(0)" }} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        <Divider />
+
         {/* ===== 1123 注销账号(危险区) ===== 冷静期中=剩余天数+撤销; 正常=注销入口(1123欢哥: 居退出登录之前,退出压尾) */}
         <SectionTitle>账号管理</SectionTitle>
         {user.deletionRequestedAt ? (
@@ -430,28 +535,6 @@ export function SettingsPage() {
               注销账号
             </button>
           </div>
-        )}
-
-        {shellWin && (
-          <>
-            <Divider />
-
-            {/* ===== 1129 jamony设置(仅 Windows 壳内显示): 关闭窗口的方式 ===== */}
-            <SectionTitle>jamony设置</SectionTitle>
-            <div className="flex items-center justify-between rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] px-4 py-3.5">
-              <div className="pr-3">
-                <div className="text-sm text-white">关闭jamony窗口时最小化到系统托盘</div>
-                <div className="mt-0.5 text-xs" style={{ color: "#6A6A6A" }}>如不开启，关闭jamony窗口将退出jamony。</div>
-              </div>
-              <button type="button" onClick={toggleTrayClose}
-                className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-                style={{ background: trayClose ? "#9933FF" : "#2A2A2A" }}
-                aria-pressed={trayClose}>
-                <span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform"
-                  style={{ transform: trayClose ? "translateX(20px)" : "translateX(0)" }} />
-              </button>
-            </div>
-          </>
         )}
 
         <Divider />
