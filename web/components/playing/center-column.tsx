@@ -852,11 +852,17 @@ function RecordingPanel({
     if (showFinalizing && sessions.length > finalizeBaseline.current) {
       setFinalizing(false)
       if (finalizeTimer.current) clearTimeout(finalizeTimer.current)
-      setRecToast('录音成功！请参与合奏者及时点击录音卡片的"授权"按钮，授权自己的分轨。')
+      // 1205 欢哥批:落档 toast 分流——闸1 能量检测未过(全程静默/设备故障等)分轨不入 session,
+      // 当事人原收到的「请授权」文案=误导(无轨可授);按「新段落有无我的非系统轨」本地判定分流
+      const arrived = sessions[sessions.length - 1]
+      const mineInArrived = arrived?.tracks.some(t => !t.is_system && t.user_id === currentUserId)
+      setRecToast(mineInArrived
+        ? '录音成功！请参与合奏者及时点击录音卡片的"授权"按钮，授权自己的分轨。'
+        : '本次录音未检测到你的有效分轨（全程静默），无需授权。')
       if (recToastTimer.current) clearTimeout(recToastTimer.current)
       recToastTimer.current = setTimeout(() => setRecToast(''), 5000)
     }
-  }, [sessions, showFinalizing])
+  }, [sessions, showFinalizing, currentUserId])
 
   /* ───── 1026 草稿（按 session 分仓 localStorage；试听调过的参数带进发表混音器；M/S 不入草稿）───── */
   const draftKey = (sid: number) => `jamony-mix-draft-${sid}`
@@ -1210,8 +1216,9 @@ function RecordingPanel({
       >
         <div className="relative min-h-0 overflow-hidden">
           {/* 1025 归档提示终版位（欢哥）：absolute 覆盖层——悬浮于列表之上,不挤占布局不顶列表 */}
+          {/* 1205 欢哥批:toast 直角化+贴列表区上沿(原 rounded-[8px] 圆弧头去掉;inset-x-0 top-0 本就满宽贴沿) */}
           {recToast && (
-            <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 rounded-[8px] bg-brand-pink/70 px-3 py-0 text-xs font-medium leading-tight shadow-md text-white">
+            <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 bg-brand-pink/70 px-3 py-0 text-xs font-medium leading-tight shadow-md text-white">
               <Disc3 className="size-3 shrink-0" />
               {recToast}
               {/* 1028 欢哥：5s 自动淡出前可随时手动关(1205:气泡迁 HoverTip——原 absolute 版被抽屉体 overflow-hidden 裁剪) */}
