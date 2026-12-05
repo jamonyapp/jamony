@@ -69,6 +69,8 @@ function NoteCard({ notice, index, onOpen }: { notice: Notice; index: number; on
             "--tilt": `${l.rotate}deg`,
             width: `${l.wPct}%`,
             marginTop: l.mt,
+            // 1205 光标三则: 卡片=箭头(悬停动效表达可点);内联压全局 button:not(:disabled) 手指——Tailwind cursor-default 类特异性(0,1,0)不够
+            cursor: "default",
           } as React.CSSProperties
         }
       >

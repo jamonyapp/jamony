@@ -291,6 +291,7 @@ function NoticeCard({ notice, onClick }: { notice: Notice; onClick: () => void }
     <button
       onClick={onClick}
       className="jamony-card group mb-5 block w-full rounded-[10px] text-left transition-transform duration-200 hover:-translate-y-[3px]"
+      style={{ cursor: "default" }} /* 1205 光标三则: 卡片=箭头(悬停动效表达可点);内联压全局 button:not(:disabled) 手指 */
     >
       <div
         className="relative w-full"
