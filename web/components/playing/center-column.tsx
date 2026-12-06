@@ -688,6 +688,7 @@ function RecordingPanel({
   const [restoredIdx, setRestoredIdx] = useState<number | null>(null)
   const mixerRestoreTriedRef = useRef(false)
   const mixerRestorePendingRef = useRef(false)
+  const mixerHydratedRef = useRef(false) // 1206 修:写盘效应首跑持空态会误删恢复键——水合完成前禁写
   // 1026 双混音器（欢哥方案一）：preview=房间内回放（拉全部能量轨）；publish=抢锁后的创作面（拉授权轨∪looper）
   // 混音器本体全量统一（定位器/循环/复位两模式同享），差异只在轨道集合与发表权限
   const [mixerMode, setMixerMode] = useState<"preview" | "publish" | null>(null)
@@ -1127,8 +1128,10 @@ function RecordingPanel({
   }, [mixerSessionId])
 
   // 1205 mini窗刷新豁免·写盘:开混音器/切最小化即存恢复态(idx 供段落被删后显示名)
+  // ⭐1206 水合守卫:效应首跑持初始空态,若无守卫会先于恢复效应把键删掉(=昨晚mini消失的病根)
   const MIXER_RESTORE_KEY = "jamony-mixer-restore"
   useEffect(() => {
+    if (!mixerHydratedRef.current) return
     try {
       if (mixerSessionId === null || mixerMode === null) sessionStorage.removeItem(MIXER_RESTORE_KEY)
       else {
@@ -1145,13 +1148,16 @@ function RecordingPanel({
     mixerRestoreTriedRef.current = true
     try {
       const raw = sessionStorage.getItem(MIXER_RESTORE_KEY)
-      if (!raw) return
-      const r = JSON.parse(raw)
-      if (typeof r?.sid !== "number" || (r?.mode !== "preview" && r?.mode !== "publish")) return
-      mixerRestorePendingRef.current = true
-      setRestoredIdx(typeof r.idx === "number" ? r.idx : null)
-      setMixerSessionId(r.sid); setMixerMode(r.mode); setMixerMinimized(!!r.minimized)
+      if (raw) {
+        const r = JSON.parse(raw)
+        if (typeof r?.sid === "number" && (r?.mode === "preview" || r?.mode === "publish")) {
+          mixerRestorePendingRef.current = true
+          setRestoredIdx(typeof r.idx === "number" ? r.idx : null)
+          setMixerSessionId(r.sid); setMixerMode(r.mode); setMixerMinimized(!!r.minimized)
+        }
+      }
     } catch {}
+    mixerHydratedRef.current = true // 水合完成,写盘效应自此放行(无键的正常首开也放行)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
