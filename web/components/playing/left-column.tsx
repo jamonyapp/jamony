@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState } from "react"
 import { LevelMeter } from "@/components/playing/level-meter"
 import { FilterSelect } from "@/components/jamony/filter-select"
 import { useParams } from "next/navigation"
-import { Sparkles, PowerOff, Plug, Headphones, Play, Square, Upload, Download, Trash2, Music4, X } from "lucide-react"
+import { PowerOff, Plug, Headphones, Play, Square, Upload, Download, Trash2, Music4, X } from "lucide-react"
 import {
   DAILY_THEME,
   CHORD_STYLES,
@@ -131,7 +131,6 @@ export function LeftColumn({
       {/* 今日主题 + 自定义主题（合并；1013 纵向压缩 p-4→p-3） */}
       <section className="shrink-0 rounded-[10px] border p-3" style={{ borderColor: "#1A1A1A", background: "#0D0D0D" }}>
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
-          <Sparkles className="h-4 w-4" style={{ color: "#BBEE00" }} />
           <span>今日 jamony 主题</span>
         </div>
 
@@ -178,13 +177,13 @@ export function LeftColumn({
         <section className="flex min-h-0 flex-1 flex-col rounded-[10px] border p-3" style={{ borderColor: "#1A1A1A", background: "#0D0D0D" }}>
           <div className="flex items-center gap-2 text-sm font-semibold text-white">
 
-            <span>🧰 Jam 魔盒</span>
+            <span>Jam 魔盒</span>
           </div>
 
           <label className="mt-2 flex flex-col gap-1">
             <span className="text-xs" style={{ color: "#8A8A8A" }}>选择工具</span>
             <FilterSelect variant="compact" label="选择工具" value={tool} onChange={(v) => setTool(v as Tool)}
-              options={[{ value: "drums", label: "🥁 鼓机" }, { value: "score", label: "📄 乐谱共享" }, { value: "program", label: "🎧 Program" }, { value: "chords", label: "💡 灵感进程" }]} />
+              options={[{ value: "drums", label: "鼓机" }, { value: "score", label: "乐谱共享" }, { value: "program", label: "Program" }, { value: "chords", label: "灵感进程" }]} />
           </label>
 
           <div className="mt-2 min-h-0 flex-1 overflow-y-auto scrollbar-thin">

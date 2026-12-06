@@ -1649,7 +1649,7 @@ function SessionCard({
                   disabled={!canPublish || !onPublishEntry}
                   className={`flex items-center justify-center rounded-md px-2.5 py-1 text-[11px] font-bold text-white transition-all duration-200 ${
                     canPublish
-                      ? `${isMine ? "bg-brand-green" : "bg-brand-blue"} hover:scale-[1.03]`
+                      ? `${isMine ? "bg-brand-blue-deep" : "bg-brand-blue"} hover:scale-[1.03]`
                       : "cursor-not-allowed bg-brand-blue/40 opacity-40"
                   }`}
                 >

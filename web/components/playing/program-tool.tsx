@@ -437,19 +437,21 @@ export function ProgramPanel(props: {
 
   const pick = (list: FileList | null) => {
     if (!list || !list.length) return
+    // 1206:FileList 是活引用——fetch 回来时输入框已复位/重渲染,脱挂后 .length 读 0(toast「已上传0轨」病根);进门快照
+    const files = Array.from(list)
     setLocalErr(null); setToast("")
-    if (tracks.length + list.length > PROGRAM_MAX_TRACKS) { setLocalErr(`最多 ${PROGRAM_MAX_TRACKS} 轨（当前 ${tracks.length} 轨）`); return }
-    for (const f of Array.from(list)) {
+    if (tracks.length + files.length > PROGRAM_MAX_TRACKS) { setLocalErr(`最多 ${PROGRAM_MAX_TRACKS} 轨（当前 ${tracks.length} 轨）`); return }
+    for (const f of files) {
       const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase()
       if (!PROGRAM_EXTS.includes(ext)) { setLocalErr(`不支持的格式：${f.name}（${PROGRAM_EXTS.join("/")}）`); return }
       if (f.size > PROGRAM_MAX_MB * 1024 * 1024) { setLocalErr(`「${f.name}」超过 ${PROGRAM_MAX_MB}MB（建议用 mp3）`); return }
     }
     const fd = new FormData()
-    Array.from(list).forEach(f => fd.append("files", f))
+    files.forEach(f => fd.append("files", f))
     setBusy(true)
     fetch(`/api/rooms/${roomId}/program/tracks`, { method: "POST", body: fd })
       .then(r => r.json())
-      .then(j => { if (!j.ok) setLocalErr(j.msg || "上传失败"); else showToast(`已上传 ${list.length} 轨`) })
+      .then(j => { if (!j.ok) setLocalErr(j.msg || "上传失败"); else showToast(`已上传 ${files.length} 轨`) })
       .catch(() => setLocalErr("上传失败，请重试"))
       .finally(() => setBusy(false))
   }

@@ -282,7 +282,7 @@ function ChannelStripImpl({
 
       {/* 轨道名 */}
       <div className="flex w-full flex-col items-center gap-0.5">
-        <span className="leading-none">
+        <span className="leading-none shrink-0">
           {typeof instrument === "string" ? <InstrumentIcon value={instrument} size={instrument === "LOGO" ? 18 : 22} /> : instrument}
         </span>
         <span className="w-full truncate text-center text-[10px]" style={{ color: MIXER_COLORS.text }}>{isMaster ? "Master" : name}</span>
