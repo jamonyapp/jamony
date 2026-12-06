@@ -3935,7 +3935,8 @@ app.delete('/api/rooms/:code/sessions/:sid', requireAuth, async (req, res) => {
     const claimedMs = session.rows[0].claimed_at ? new Date(session.rows[0].claimed_at).getTime() : 0
     const lockActive = session.rows[0].status === 'authorizing' && !!session.rows[0].publisher_user_id && claimedMs > 0 && (Date.now() - claimedMs < PUBLISH_LOCK_MS)
     if (usingCount > 0 || lockActive) {
-      return res.status(409).json({ ok: false, msg: '当前段落正在使用中，请稍后再试，或检查自己是否已退出当前段落的试听。' })
+      // 1206 欢哥改文案:原尾句只覆盖试听场景,发表混音器同样挡删——改为通用表述
+      return res.status(409).json({ ok: false, msg: '当前段落正在使用中，请稍后再试，或检查自己是否正在使用。' })
     }
     if (session.rows[0].status === 'published') {
       await pool.query('UPDATE recording_sessions SET hidden=TRUE WHERE id=$1', [sessionId])
@@ -4078,6 +4079,16 @@ app.post('/api/rooms/:code/sessions/:sid/claim-publish', requireAuth, async (req
     const memberClaim = await pool.query('SELECT role FROM room_members WHERE room_id=$1 AND user_id=$2', [roomId, userId])
     if (memberClaim.rows.length === 0 || memberClaim.rows[0].role !== 'musician') {
       return res.status(403).json({ ok: false, msg: '你已离开该作品所在房间，无法发表。' })
+    }
+
+    // ⭐ 1206 欢哥令:一人一锁升服务端法律——本房存在我持锁的未发表他段(锁窗内)→拒,API 直打也堵死;
+    //   与 UI 切换确认弹窗同口径(客户端先问,这里兜底);过期锁不拦(懒释放语义不变);重取本段自己的锁不拦(id<>本段)
+    const otherLock = await pool.query(
+      'SELECT 1 FROM recording_sessions WHERE room_id=$1 AND publisher_user_id=$2 AND status=\'authorizing\' AND id<>$3 AND claimed_at > NOW() - ($4 * interval \'1 millisecond\') LIMIT 1',
+      [roomId, userId, sessionId, PUBLISH_LOCK_MS]
+    )
+    if (otherLock.rows.length > 0) {
+      return res.status(409).json({ ok: false, msg: '请先完成或放弃当前段落的发表。' })
     }
 
     // 原子化更新：只有 publisher_user_id 为 NULL 时才能写入

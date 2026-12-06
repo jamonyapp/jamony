@@ -905,6 +905,22 @@ function RecordingPanel({
   // 「去发表」入口（卡片按钮）：竞态抢锁 → 直开发表混音器（原「兵贵神速」确认弹窗退役——混音本就在锁内从容做）
   const openPublishMixer = async (session: RecordingSession) => {
     if (!currentUserId || !roomId) return
+    // 1206 欢哥定稿·方案A:持锁切段=确认制——正开着他段发表混音器时再点别段「去发表」,先问
+    // (切换=释放当前段发表权;对齐 1031 判例:同义的释放性操作须同款确认。点当前段自己的「发表中」不问=isMine 直回)
+    const curSess = mixerSessionId !== null ? sessions.find(x => x.id === mixerSessionId) : null
+    if (mixerMode === "publish" && mixerSessionId !== null && session.id !== mixerSessionId
+      && curSess && curSess.publisher_user_id === currentUserId && curSess.status !== "published") {
+      const ok = await dialog.confirm(`当前正在发表段落 ${curSess.index}，切换将放弃该段落的发表权。`, { danger: true, confirmText: "切换", cancelText: "取消" })
+      if (!ok) return
+      // 切换前收尾:草稿即刻落盘+显式释放当前段(closeMixer 不会被调——切走只覆写状态)
+      saveDraftNow(mixerSessionId)
+      try {
+        await fetch(`/api/rooms/${roomId}/sessions/${mixerSessionId}/release-claim`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: currentUserId }),
+        })
+      } catch {}
+    }
     const isClaimed = session.publisher_user_id != null
     const isMine = isClaimed && session.publisher_user_id === currentUserId
     if (isMine) {
