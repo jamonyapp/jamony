@@ -1161,22 +1161,22 @@ export default function PublishWorkModal({
                     欢哥晚五: 勾选项退役,设置页托盘开关同款制式;晚六: 删「是否」+行内「是/否」状态字) */}
                 <div>
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5 pr-3 text-xs text-white">
-                      允许其他 jamony 用户下载该作品
-                      <span style={{ color: allowDownload ? "#9933FF" : "#6A6A6A" }}>{allowDownload ? "是" : "否"}</span>
+                    <div className="pr-3 text-xs text-white">允许其他 jamony 用户下载该作品</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs" style={{ color: allowDownload ? "#9933FF" : "#FFFFFF" }}>{allowDownload ? "是" : "否"}</span>
+                      <button
+                        type="button"
+                        onClick={() => setAllowDownload((v) => !v)}
+                        className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
+                        style={{ background: allowDownload ? "#9933FF" : "#2A2A2A" }}
+                        aria-pressed={allowDownload}
+                      >
+                        <span
+                          className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform"
+                          style={{ transform: allowDownload ? "translateX(20px)" : "translateX(0)" }}
+                        />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setAllowDownload((v) => !v)}
-                      className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
-                      style={{ background: allowDownload ? "#9933FF" : "#2A2A2A" }}
-                      aria-pressed={allowDownload}
-                    >
-                      <span
-                        className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform"
-                        style={{ transform: allowDownload ? "translateX(20px)" : "translateX(0)" }}
-                      />
-                    </button>
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "#8A8A8A" }}>
                     下载权限设定后不支持更改。
