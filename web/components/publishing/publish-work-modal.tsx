@@ -1157,18 +1157,25 @@ export default function PublishWorkModal({
                   </div>
                 )}
 
-                {/* 1207 下载工程: 下载开关(必选项·默认关;发表时一次性决定,发表后不支持更改) */}
+                {/* 1207 下载工程: 下载开关(必选项·默认关;发表时一次性决定,发表后不支持更改;
+                    欢哥晚五: 勾选项退役,设置页托盘开关同款制式) */}
                 <div>
-                  <label className="flex items-center gap-2 text-xs text-white">
-                    <input
-                      type="checkbox"
-                      checked={allowDownload}
-                      onChange={(e) => setAllowDownload(e.target.checked)}
-                      className="h-4 w-4 accent-[#9933FF]"
-                    />
-                    是否允许其他 jamony 用户下载该作品
-                  </label>
-                  <p className="mt-1.5 pl-6 text-xs leading-relaxed" style={{ color: "#8A8A8A" }}>
+                  <div className="flex items-center justify-between">
+                    <div className="pr-3 text-xs text-white">是否允许其他 jamony 用户下载该作品</div>
+                    <button
+                      type="button"
+                      onClick={() => setAllowDownload((v) => !v)}
+                      className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
+                      style={{ background: allowDownload ? "#9933FF" : "#2A2A2A" }}
+                      aria-pressed={allowDownload}
+                    >
+                      <span
+                        className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white transition-transform"
+                        style={{ transform: allowDownload ? "translateX(20px)" : "translateX(0)" }}
+                      />
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "#8A8A8A" }}>
                     下载权限设定后不支持更改。
                   </p>
                 </div>
