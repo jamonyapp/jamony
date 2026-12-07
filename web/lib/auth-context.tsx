@@ -23,6 +23,8 @@ export type UserInfo = {
   hasPassword?: boolean // 1104批次2: false=短信注册号无密码, 设置页「设置密码」免旧密
   gender?: string // 1105 画像: male|female|secret|空(本人原值)
   birthday?: string // 1105 画像: YYYY-MM-DD, 仅本人可见(他人端点不下发)
+  plan?: "free" | "vip" | "svip" // 1207 付费: 有效订阅档位(旧 localStorage 缓存无此字段=undefined,消费点兜底 free)
+  promo?: boolean // 1207 付费: true=限时免费期(billing 总闸关), 徽章用; me 校验后自动纠正
 }
 
 type AuthContextType = {

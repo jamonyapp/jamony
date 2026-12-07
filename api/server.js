@@ -355,11 +355,18 @@ const restrictionCache = new Map()
 async function ensureUserCache(userId) {
   const hit = restrictionCache.get(userId)
   if (hit && Date.now() - hit.at < 60000) return hit
-  const r = await pool.query('SELECT restriction, restricted_until, token_version, deleted_at FROM users WHERE id=$1', [userId])
+  // 1207 付费: 同查顺手带出有效订阅档位(子查询走 idx_user_subs_active 部分索引, 零新增查询;
+  // 判定口径=无有效行 free, 与封号拦截共用 60s 缓存口径——订阅变更最迟 1 分钟生效)
+  const r = await pool.query(`
+    SELECT u.restriction, u.restricted_until, u.token_version, u.deleted_at,
+           (SELECT s.plan FROM user_subscriptions s
+            WHERE s.user_id = u.id AND s.status = 'active' AND s.period_end > NOW()
+            ORDER BY s.period_end DESC LIMIT 1) AS plan
+    FROM users u WHERE u.id = $1`, [userId])
   const row = r.rows[0]
   // 1123 注销: deleted_at 有值 → v='deleted' 展示语义; 鉴权层(requireAuth/auth-check/io.use)据此显式拦截,
   // 其余 restriction 消费点全为精确比较(==='banned'等)不误伤; 死人不刷在线(touch 前拦)
-  const entry = { v: row ? (row.deleted_at ? 'deleted' : row.restriction) : 'normal', tv: row ? (row.token_version || 0) : 0, at: Date.now() }
+  const entry = { v: row ? (row.deleted_at ? 'deleted' : row.restriction) : 'normal', tv: row ? (row.token_version || 0) : 0, plan: row && row.plan ? row.plan : 'free', at: Date.now() }
   if (row && (entry.v === 'restricted' || entry.v === 'demoted' || entry.v === 'banned') && row.restricted_until
       && new Date(row.restricted_until).getTime() <= Date.now()) {
     await pool.query(
@@ -777,6 +784,72 @@ async function getModerationConfig() {
   }
   moderationCfgCache.at = Date.now()
   return moderationCfgCache.data
+}
+
+/* ========== 1207 付费体系·判定层(总纲领 docs/billing-master-plan.md 场1) ==========
+   五铁律之「判定单点」: 全站权益判定只走 checkEntitlement, 禁止任何端点自查订阅表。
+   总闸短路: billing_config.enabled=false → 一律放行+promo(限时免费=短路, 不是藏功能);
+   闸开瞬间全站按 plan 判定(拨闸零部署)。语义: 无有效订阅行=free;
+   订阅变更最迟 60s 生效(ensureUserCache 同款缓存, 与封号拦截同口径);
+   退款不踢会话(token_version 不动), 下一请求自然降级。
+   fail-open: 配置读不到=免费放行(与内容机审同哲学——billing 故障不阻断业务)。 */
+const BILLING_DEFAULTS = {
+  enabled: false, promoBanner: '限时免费',
+  plans: {
+    vip:  { listed: true,  name: 'VIP会员', prices: {}, limits: { record_max_seconds: 300 } },
+    svip: { listed: false, name: 'SVIP会员', prices: {}, limits: {} },
+  },
+  freeLimits: { noticePerMonth: 1 },
+}
+let billingCfgCache = { data: BILLING_DEFAULTS, at: 0 }
+
+async function getBillingConfig() {
+  if (Date.now() - billingCfgCache.at < 60 * 1000) return billingCfgCache.data
+  try {
+    const r = await pool.query(`SELECT value FROM site_config WHERE key = 'billing_config'`)
+    let v = r.rows[0] && r.rows[0].value
+    if (typeof v === 'string') v = JSON.parse(v)
+    if (v && typeof v === 'object') {
+      billingCfgCache.data = {
+        enabled: !!v.enabled,
+        promoBanner: v.promo_banner || BILLING_DEFAULTS.promoBanner,
+        plans: {
+          vip:  { listed: v.plans && v.plans.vip  && v.plans.vip.listed  !== false, name: (v.plans && v.plans.vip && v.plans.vip.name)  || 'VIP会员',  prices: (v.plans && v.plans.vip && v.plans.vip.prices)  || {}, limits: (v.plans && v.plans.vip && v.plans.vip.limits)  || {} },
+          svip: { listed: !!(v.plans && v.plans.svip && v.plans.svip.listed),        name: (v.plans && v.plans.svip && v.plans.svip.name) || 'SVIP会员', prices: (v.plans && v.plans.svip && v.plans.svip.prices) || {}, limits: (v.plans && v.plans.svip && v.plans.svip.limits) || {} },
+        },
+        freeLimits: { noticePerMonth: Number(v.free_limits && v.free_limits.notice_per_month) || 1 },
+      }
+    } else {
+      billingCfgCache.data = BILLING_DEFAULTS
+    }
+  } catch (e) {
+    billingCfgCache.data = BILLING_DEFAULTS
+  }
+  billingCfgCache.at = Date.now()
+  return billingCfgCache.data
+}
+
+// 档位动作表(门级: 哪个档能过哪个门; 数值限额在 plans.limits 配置不在代码)
+// ai_tools 场上线时 vip 亦入列(基础量), SVIP 发售鞭炮日同步调整
+const PLAN_ALLOWED_ACTIONS = {
+  free: new Set(),
+  vip:  new Set(['create_room', 'join_as_musician', 'jam_box', 'record', 'publish', 'download_stems', 'notice_unlimited']),
+  svip: new Set(['create_room', 'join_as_musician', 'jam_box', 'record', 'publish', 'download_stems', 'notice_unlimited', 'ai_tools']),
+}
+
+// 有效订阅档位(经 ensureUserCache 60s 缓存; free=无有效行)
+async function getActivePlan(userId) {
+  const e = await ensureUserCache(userId)
+  return e.plan || 'free'
+}
+
+// 权益判定唯一真身。action 枚举见 PLAN_ALLOWED_ACTIONS; 返回 { ok, promo?, plan, code?, msg }
+async function checkEntitlement(userId, action) {
+  const cfg = await getBillingConfig()
+  if (!cfg.enabled) return { ok: true, promo: true, plan: 'free', banner: cfg.promoBanner }
+  const plan = await getActivePlan(userId)
+  if (PLAN_ALLOWED_ACTIONS[plan] && PLAN_ALLOWED_ACTIONS[plan].has(action)) return { ok: true, plan }
+  return { ok: false, plan, code: 'PLAN_REQUIRED', msg: '升级付费用户，解锁更多jamony体验。' }
 }
 
 // 降级落地+三轮累犯自动封号(1024 自动化闭环: 人工demote与二进宫自动降级共用同一条通道, 第三次落地自动封号)
@@ -1582,6 +1655,8 @@ app.post('/api/login', async (req, res) => {
         phoneMasked: maskPhone(user.phone), // 1104批次2
         hasPassword: !!user.password_hash,
         gender: user.gender || '',
+        plan: await getActivePlan(user.id), // 1207 付费: 有效订阅档位(free=无行)
+        promo: !(await getBillingConfig()).enabled, // 1207 付费: true=限时免费期(徽章用)
       }
       setAuthCookie(res, user)
       await pool.query('UPDATE sms_codes SET consumed = true WHERE id = $1', [v.rowId]) // 1128 P0: 登录成功, 此处作废
@@ -1643,6 +1718,8 @@ app.post('/api/login', async (req, res) => {
       phoneMasked: maskPhone(user.phone), // 1104批次2
       hasPassword: !!user.password_hash,
       gender: user.gender || '',
+      plan: await getActivePlan(user.id), // 1207 付费: 有效订阅档位(free=无行)
+      promo: !(await getBillingConfig()).enabled, // 1207 付费: true=限时免费期(徽章用)
     }
     setAuthCookie(res, user)
     res.json({ ok: true, user: userPayload, deletionCancelled })
@@ -1746,6 +1823,8 @@ app.get('/api/me', requireAuth, async (req, res) => {
         gender: u.gender || '', // 1105 画像: male|female|secret|空(本人原值)
         birthday: u.birthday || '', // 1105 画像: 仅本人可见(by-nickname不下发)
         deletionRequestedAt: u.deletion_requested_at || null, // 1123 注销: 有值=冷静期中(设置页危险区显示)
+        plan: await getActivePlan(req.userId), // 1207 付费: 有效订阅档位(requireAuth 刚过缓存,零成本)
+        promo: !(await getBillingConfig()).enabled, // 1207 付费: true=限时免费期
       }
     })
   } catch (err) {
@@ -1808,7 +1887,10 @@ app.get('/api/users/by-nickname/:nickname', requireAuth, async (req, res) => {
               (SELECT COUNT(*) FROM follows WHERE followee_id = u.id)::int AS followers_count,
               (SELECT COUNT(*) FROM follows WHERE follower_id = u.id)::int AS following_count,
               EXISTS(SELECT 1 FROM follows WHERE follower_id = $2 AND followee_id = u.id) AS is_following,
-              u.follow_list_private, u.gender
+              u.follow_list_private, u.gender,
+              (SELECT s.plan FROM user_subscriptions s
+               WHERE s.user_id = u.id AND s.status = 'active' AND s.period_end > NOW()
+               ORDER BY s.period_end DESC LIMIT 1) AS plan
        FROM users u WHERE u.nickname = $1`, [nickname, req.userId]
     )
     if (result.rows.length === 0) {
@@ -3188,6 +3270,14 @@ app.post('/api/rooms/:code/join', requireAuth, async (req, res) => {
     if (acceptedRole === 'musician' && (await getUserRestriction(userId)) === 'demoted') {
       const mcfg = await getModerationConfig()
       return res.status(403).json({ ok: false, code: 'DEMOTE_LISTENER', msg: `因为违规，您已被降级为听众，只能以听众身份进入房间。如有异议，请点击处罚通知提交申诉（${mcfg.appealDays}天内有效）。` })
+    }
+
+    // 1207 付费·门1/门2 票前判定(总纲领广播层, 不碰票面): 本端点两分支(新加入+已成员切身份)共用此卡点——
+    // 闸开时免费用户请求 musician → 403 PLAN_REQUIRED, 前端三场景统一弹付费页(欢哥 1207 定稿);
+    // 闸关(限时免费)checkEntitlement 短路放行, 公测期行为零变化。demoted 先判(处罚语义优先于权益语义)
+    if (acceptedRole === 'musician') {
+      const ent = await checkEntitlement(userId, 'join_as_musician')
+      if (!ent.ok) return res.status(403).json({ ok: false, code: 'PLAN_REQUIRED', msg: ent.msg })
     }
 
     // 按 room_code 查房间
@@ -7356,7 +7446,9 @@ app.post('/api/users/:userId/leave-all-rooms', requireAuth, async (req, res) => 
 })
 
 // 启动自检 JACK（1029 异步化：原同步 shell || 后台拉起；启动期一次性，语义不变）
-;(async () => { try { await execFileAsync('jack_lsp') } catch (e) { try { spawn('jackd', ['-d', 'alsa', '-d', 'hw:Loopback', '-p', '1024', '-r', '48000'], { stdio: 'ignore', detached: true }).unref() } catch (e2) {} } })()
+// 1207 修复(欢哥批): spawn 的异步 error 必须挂监听——无 JACK 环境曾致 api 启动即崩(ENOENT 无人接=未捕获异常杀进程, 办公室Win实测)。
+// 现在拉不起只记一条日志: program背景轨待机, 主进程与其余全功能无恙; 生产 JACK 健康时本行本就走不到。
+;(async () => { try { await execFileAsync('jack_lsp') } catch (e) { try { const jd = spawn('jackd', ['-d', 'alsa', '-d', 'hw:Loopback', '-p', '1024', '-r', '48000'], { stdio: 'ignore', detached: true }); jd.on('error', (e3) => console.error('[jackd] 自救拉起失败(不影响主进程):', e3.message)); jd.unref() } catch (e2) {} } })()
 
 // 过期通知定时任务（每小时扫描；setInterval 无依赖，pm2 重启重置但 expire_notified/remind_notified 去重字段保护不重复发）
 async function scanExpiredNotices() {

@@ -8,6 +8,7 @@ import { useNotifications } from "@/lib/notifications-context"
 import { useDM } from "@/lib/dm-context"
 import { useRoomSession } from "@/lib/room-session"
 import { Avatar } from "@/components/jamony/avatar"
+import { PlanBadge } from "@/components/jamony/plan-badge"
 import { useJamonyDialog } from "@/components/jamony/dialog"
 import { NotificationDrawer } from "@/components/jamony/notification-drawer"
 import { NoticeDetailModal } from "@/components/jamony/notice-detail-modal"
@@ -220,15 +221,10 @@ export function UserCluster({ onRefresh }: { onRefresh?: () => void }) {
                 {user && (
                   <div className="border-b px-4 py-3" style={{ borderColor: "#1A1A1A" }}>
                     <p className="text-[14px] font-semibold text-white">{user.nickname}</p>
-                    <p className="mt-0.5 text-[12px]" style={{ color: "#8A8A8A" }}>
-                      Lv.{user.level} · {user.points.toLocaleString()} 积分
-                    </p>
-                    <span
-                      className="mt-1.5 inline-block rounded-md px-1.5 py-0.5 text-[10px]"
-                      style={{ color: "#FF33AA", backgroundColor: "rgba(255,51,170,0.10)" }}
-                    >
-                      🎵 免费用户
-                    </span>
+                    {/* 1207 欢哥令: 等级/积分显示退役(不做积分等级体系; 库与API字段保留未来引擎用, 1105 用户卡同款先例) */}
+                    <div className="mt-1.5">
+                      <PlanBadge plan={user.plan} promo={user.promo} />
+                    </div>
                   </div>
                 )}
                 <div className="p-1">

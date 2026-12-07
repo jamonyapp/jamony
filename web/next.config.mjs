@@ -15,6 +15,16 @@ const nextConfig = {
       { source: '/soundfont/manifest.json', headers: [{ key: 'Cache-Control', value: 'public, max-age=3600' }] },
     ]
   },
+  // 1207 本地全栈开发(付费工程起): dev 模式下 /api 反代到本地 api(3001)——
+  // 生产架构=nginx 同域分流, 本地缺此环节致 web dev 连不上 api(此前模式=改完直接部署验收)。
+  // NODE_ENV 守卫: next build / next start 零影响, 仅 npm run dev 生效
+  ...(process.env.NODE_ENV === 'development'
+    ? {
+        async rewrites() {
+          return [{ source: '/api/:path*', destination: 'http://127.0.0.1:3001/api/:path*' }]
+        },
+      }
+    : {}),
 }
 
 export default nextConfig

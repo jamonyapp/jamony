@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { FollowButton } from "@/components/jamony/follow-button"
 import { Avatar } from "@/components/jamony/avatar"
 import { InstrumentIcon } from "@/components/jamony/instrument-icon"
+import { PlanBadge } from "@/components/jamony/plan-badge"
 import { useDM } from "@/lib/dm-context"
 import { useAuth } from "@/lib/auth-context"
 import { displayShort, splitRegion } from "@/lib/regions"
@@ -26,6 +27,7 @@ type PopoverUser = {
   is_system?: boolean // 1109: 系统用户(如jamony-looper)→官方身份卡分支
   level: number
   points: number
+  plan?: string | null // 1207 付费: by-nickname 下发的档位(他人视图会员标识)
   created_at: string
   works_count?: number
   total_likes?: number
@@ -264,9 +266,8 @@ export function UserPopover({
                     /* 1105欢哥定稿: 等级/积分退役(库与API字段保留,未来引擎直接用),换成陪伴天数+身份标签一行;公式与文案对齐 profile-page 1025 定稿 */
                     <p className="mt-0.5 flex items-center gap-1.5 text-[12px]" style={{ color: "#8A8A8A" }}>
                       已来到 jamony {Math.max(1, Math.ceil((Date.now() - new Date(user.created_at).getTime()) / 86400000))} 天
-                      <span className="ml-auto rounded-md px-1.5 py-0.5 text-[10px]" style={{ color: "#FF33AA", backgroundColor: "rgba(255,51,170,0.10)" }}>
-                        免费用户
-                      </span>
+                      {/* 1207 付费: 硬编码「免费用户」退役, 统一徽章组件(me.promo=观察者限免全局态) */}
+                      <span className="ml-auto"><PlanBadge plan={user.plan} promo={me?.promo} /></span>
                     </p>
                   )}
                 </div>

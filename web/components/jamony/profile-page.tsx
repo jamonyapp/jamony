@@ -4,6 +4,7 @@ import { use, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { ChevronLeft, Settings, Mail } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
+import { PlanBadge } from "@/components/jamony/plan-badge"
 import { AppealForm } from "@/components/jamony/appeal-form"
 import { useDM } from "@/lib/dm-context"
 import { TrackCard } from "@/components/jamony/track-card"
@@ -39,6 +40,7 @@ type UserProfile = {
   avatar_url?: string
   created_at: string
   deleted?: boolean // 1123 注销降级: 墓碑刻名(头像+昵称保留,零数据字段,作品/公告tab保留)
+  plan?: string | null // 1207 付费: by-nickname 下发的有效订阅档位(他人视图会员标识)
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
@@ -230,7 +232,8 @@ export function ProfilePage({ nickname }: { nickname: string }) {
                   /* 1123 注销降级: 墓碑刻名——头像+昵称保留,唯一标签=「该用户已注销」 */
                   <span className="rounded-[8px] bg-[#0D0D0D] px-2 py-0.5 text-[11px] text-[#6A6A6A] ring-1 ring-[#1A1A1A]">该用户已注销</span>
                 ) : (
-                  <span className="rounded-[8px] bg-[#0D0D0D] px-2 py-0.5 text-[11px] text-[#B0B0B0] ring-1 ring-[#1A1A1A]">🎵 免费用户</span>
+                  /* 1207 付费: 会员标识接真实档位(原硬编码「免费用户」退役); promo=观察者的限免全局态, plan=被看者档位 */
+                  <PlanBadge plan={profile.plan} promo={currentUser?.promo} />
                 )}
                 {isSelf ? (
                   <button
