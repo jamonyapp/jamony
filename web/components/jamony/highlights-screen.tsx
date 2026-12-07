@@ -1,6 +1,6 @@
 "use client"
 
-import { Pause, Play, SkipBack, SkipForward, X, ExternalLink, ListMusic, MessageCircle, Volume2, Share2 } from "lucide-react"
+import { Pause, Play, SkipBack, SkipForward, X, ExternalLink, ListMusic, MessageCircle, Volume2, Share2, Download } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useRealtime } from "@/hooks/useRealtime"
 import { useRouter } from "next/navigation"
@@ -12,6 +12,7 @@ import { usePlayer } from "@/components/jamony/player-context"
 import { LikeButton } from "@/components/jamony/like-button"
 import { CommentCount } from "@/components/jamony/comment-count"
 import type { Track } from "@/lib/jamony-data"
+import { useCenterToast } from "@/components/jamony/center-toast"
 import { ShareMenu } from "@/components/share/share-menu"
 
 // 10-23 欢哥定稿：遮罩点外关闭须「按下+松开都在遮罩」——click 派发到公共祖先，单判 target 会被拖出松开误关
@@ -34,6 +35,9 @@ type Highlight = {
   trackId: string
   mp3Url?: string
   coverImage?: string
+  // 1207 下载工程: 精选卡下载按钮判定源(服务端列表端点下发)
+  allowDownload?: boolean
+  isParticipant?: boolean
 }
 
 const DISC_ANGLES = [-2.0, 1.6, -1.4, 2.2]
@@ -162,6 +166,7 @@ function DetailModal({ item, onClose }: { item: Highlight; onClose: () => void }
   const [shareOpen, setShareOpen] = useState(false) // 1110q 精选卡分享入口(欢哥): 与作品详情页同款
   const [feedbackText, setFeedbackText] = useState("")
   const [feedbackSent, setFeedbackSent] = useState(false)
+  const denyToast = useCenterToast(80) // 1207 下载工程: z 压过精选弹窗(z-60)与分享菜单(baseZ 70)
   const { loggedIn, setShowLoginModal } = useAuth()
   const { playTrack, addToPlaylist, isPlaying, current, togglePlay, currentTime, duration, volume, setVolume, seekTo } = usePlayer()
   const router = useRouter()
@@ -377,6 +382,30 @@ function DetailModal({ item, onClose }: { item: Highlight; onClose: () => void }
                 </button>
                 <ShareMenu open={shareOpen} onClose={() => setShareOpen(false)} workId={item.trackId} title={item.title} baseZ={70} />
               </div>
+              {/* 1207 下载工程(欢哥): 分享与举报中间;判定/灰态/居中提示与作品详情页同款 */}
+              {item.allowDownload || item.isParticipant ? (
+                <a
+                  href={`/api/works/${item.trackId}/download`}
+                  download
+                  className="flex items-center gap-1 rounded-lg border border-[#1A1A1A] px-2.5 py-1 text-[11px] text-white transition-colors hover:bg-white/5 sm:text-[12px]"
+                >
+                  <Download className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                  下载
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!loggedIn) { setShowLoginModal(true); return }
+                    denyToast.show()
+                  }}
+                  className="flex items-center gap-1 rounded-lg border border-[#1A1A1A] px-2.5 py-1 text-[11px] text-white/30 transition-colors hover:bg-white/5 sm:text-[12px]"
+                  aria-label="该作品发表者未开放下载。"
+                >
+                  <Download className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                  下载
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setFeedbackOpen(true)}
@@ -491,6 +520,8 @@ function DetailModal({ item, onClose }: { item: Highlight; onClose: () => void }
             ✓ 举报已提交，感谢反馈
           </div>
         )}
+        {/* 1207 下载工程: 未开放下载居中提示(portal 到 body,内容区正中) */}
+        {denyToast.node(<>该作品发表者未开放下载。</>)}
       </div>
     </div>
   )
@@ -534,6 +565,8 @@ function HighlightsInner() {
             trackId: String(w.id),
             mp3Url: w.mp3Url || "",
             coverImage: w.coverImage || "",
+            allowDownload: Boolean(w.allowDownload),
+            isParticipant: Boolean(w.isParticipant),
           }
         })
         setWorks(mapped)

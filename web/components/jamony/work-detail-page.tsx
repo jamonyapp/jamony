@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Play, Pause, ThumbsUp, MessageCircle, Check, ListMusic, Trash2, Flag, Share2 } from "lucide-react"
+import { Play, Pause, ThumbsUp, MessageCircle, Check, ListMusic, Trash2, Flag, Share2, Download } from "lucide-react"
 import { ShareMenu } from "@/components/share/share-menu"
 import { usePlayer } from "@/components/jamony/player-context"
 import { LikeButton } from "@/components/jamony/like-button"
@@ -12,6 +12,7 @@ import { useComments } from "@/lib/comments-context"
 import { type Track } from "@/lib/jamony-data"
 import { useAuth } from "@/lib/auth-context"
 import { Avatar } from "@/components/jamony/avatar"
+import { useCenterToast } from "@/components/jamony/center-toast"
 
 const GRADIENTS = [
   "linear-gradient(135deg, #00AAFF, #9933FF)",
@@ -107,6 +108,10 @@ function WorkDetailInner() {
   const { setQueue, playTrack, current, isPlaying, togglePlay, stop, addToPlaylist } = usePlayer()
   const [liked, setLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
+  // 1207 下载工程: 开关值+参与者判定(服务端详情 API 下发;判定门在服务端,此处只管显灰)
+  const [allowDownload, setAllowDownload] = useState(false)
+  const [isParticipant, setIsParticipant] = useState(false)
+  const denyToast = useCenterToast(80)
   const [commentText, setCommentText] = useState("")
   const [track, setTrack] = useState<Track | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
@@ -285,6 +290,8 @@ function WorkDetailInner() {
         setTrack(mapped)
         setLikeCount(w.likes)
         setLiked(w.isLiked || false)
+        setAllowDownload(Boolean(w.allowDownload))
+        setIsParticipant(Boolean(w.isParticipant))
         setWorkAuthors(w.authors || [])
         setAnonymousCount(w.anonymousCount || 0)
         setIntro(w.description || "")
@@ -496,6 +503,28 @@ function WorkDetailInner() {
                   </button>
                   <ShareMenu open={shareOpen} onClose={() => setShareOpen(false)} workId={track.id} title={track.title} />
                 </div>
+                {/* 1207 下载工程: 常驻显示(欢哥晚三定稿);灰态=开关关∧非参与者,仍可点击→居中 toast;
+                    可下=同源 GET download 端点(带 cookie),壳 will-download 弹系统保存框 */}
+                {allowDownload || isParticipant ? (
+                  <a
+                    href={`/api/works/${track.id}/download`}
+                    download
+                    className="flex items-center gap-1.5 whitespace-nowrap text-sm text-white/70 transition-colors hover:text-white"
+                  >
+                    <Download className="h-4 w-4" />
+                    下载
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => denyToast.show()}
+                    className="flex items-center gap-1.5 whitespace-nowrap text-sm text-white/30 transition-colors hover:text-white/40"
+                    aria-label="该作品发表者未开放下载。"
+                  >
+                    <Download className="h-4 w-4" />
+                    下载
+                  </button>
+                )}
               </div>
               <button
                 type="button"
@@ -890,6 +919,9 @@ function WorkDetailInner() {
             举报已提交，感谢反馈
           </div>
         )}
+
+        {/* 1207 下载工程: 未开放下载居中提示(share「链接已复制」同款盒·内容区正中) */}
+        {denyToast.node(<>该作品发表者未开放下载。</>)}
 
       </div>
 

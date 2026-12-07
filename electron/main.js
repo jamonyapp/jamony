@@ -560,6 +560,14 @@ function createWindow() {
     } catch { callback({ cancel: false }) }
   })
 
+  // 1207 下载工程: 作品下载——显式监听 will-download,不 setSavePath、不 preventDefault
+  // → Electron 弹系统「保存」框;文件名取服务端 Content-Disposition(=作品发表名)。
+  // 完成打一行日志便于诊断;壳此前无任何下载处理。
+  session.defaultSession.on('will-download', (event, item) => {
+    console.log(`[jamony][download] 开始: ${item.getFilename()} (${item.getTotalBytes() || '?'}B)`)
+    item.once('done', (_e, state) => console.log(`[jamony][download] 结束: ${item.getFilename()} → ${state}`))
+  })
+
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,

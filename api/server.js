@@ -4301,7 +4301,7 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
       return res.status(400).json({ ok: false, msg: '作品必须有真人乐手授权参与——无人授权使用时无法发表' })
     }
 
-    const { title, style, copyright, cover_song, cover_author, source, description, duration, cover_gradient, has_drum_track, agreed, authors_json } = req.body
+    const { title, style, copyright, cover_song, cover_author, source, description, duration, cover_gradient, has_drum_track, agreed, authors_json, allow_public_download } = req.body
     const publisher_user_id = req.userId
 
     if (!title || !style || !copyright) {
@@ -4422,9 +4422,9 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
     // 先插入 works 获取 workId(1024 音频线: audio_review='pending'——公域不可见, 本人可见挂审核中角标, 审毕解锁)
     const workId = nextId() // 1025 雪花: 显式发号
     const work = await pool.query(
-      `INSERT INTO works (id, room_id, session_id, publisher_user_id, title, style, copyright_type, cover_song, cover_author, source, description, duration, cover_gradient, has_drum_track, agreed, status, audio_review, mix_params)
-       VALUES ($15, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'published', 'pending', $16)`,
-      [roomId, sessionId, publisher_user_id, title, style, copyright, cover_song || '', cover_author || '', source || '', description || '', duration || '', cover_gradient || '', has_drum_track === 'true', agreed === 'true', workId, JSON.stringify(mixSnapshot)]
+      `INSERT INTO works (id, room_id, session_id, publisher_user_id, title, style, copyright_type, cover_song, cover_author, source, description, duration, cover_gradient, has_drum_track, agreed, status, audio_review, mix_params, allow_public_download)
+       VALUES ($15, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'published', 'pending', $16, $17)`,
+      [roomId, sessionId, publisher_user_id, title, style, copyright, cover_song || '', cover_author || '', source || '', description || '', duration || '', cover_gradient || '', has_drum_track === 'true', agreed === 'true', workId, JSON.stringify(mixSnapshot), allow_public_download === 'true']
     )
 
     // ⭐ 审计落档：闸3放行记录关联 work_id（1031 立宪；拦截路径已在上方落档）
@@ -4524,7 +4524,9 @@ app.get('/api/works', requireAuth, async (req, res) => {
           FROM work_authors wa LEFT JOIN users u ON u.id = wa.user_id WHERE wa.work_id = w.id
         ) wa_sub
       ) AS authors,
-      EXISTS(SELECT 1 FROM works_likes WHERE work_id = w.id AND user_id = $3) AS is_liked
+      EXISTS(SELECT 1 FROM works_likes WHERE work_id = w.id AND user_id = $3) AS is_liked,
+      w.allow_public_download,
+      EXISTS(SELECT 1 FROM work_authors wa WHERE wa.work_id = w.id AND wa.user_id = $3) AS is_participant
       FROM works w
       WHERE w.status = 'published'
       AND (w.audio_review = 'passed' OR w.audio_review IS NULL)
@@ -4585,6 +4587,9 @@ app.get('/api/works', requireAuth, async (req, res) => {
         hasDrumTrack: row.has_drum_track || false,
         authors,
         isLiked: row.is_liked || false,
+        // 1207 下载工程: 开关值+参与者判定(高光精选卡下载按钮判定源)
+        allowDownload: row.allow_public_download || false,
+        isParticipant: row.is_participant || false,
       }
     })
 
@@ -4615,7 +4620,9 @@ app.get('/api/works/:id', requireAuth, async (req, res) => {
           FROM work_authors wa LEFT JOIN users u ON u.id = wa.user_id WHERE wa.work_id = w.id
         ) wa_sub
       ) AS authors,
-      EXISTS(SELECT 1 FROM works_likes WHERE work_id = w.id AND user_id = $2) AS is_liked
+      EXISTS(SELECT 1 FROM works_likes WHERE work_id = w.id AND user_id = $2) AS is_liked,
+      w.allow_public_download,
+      EXISTS(SELECT 1 FROM work_authors wa WHERE wa.work_id = w.id AND wa.user_id = $2) AS is_participant
       FROM works w
       WHERE w.id = $1 AND w.status = 'published'
     `, [id, currentUserId])
@@ -4675,6 +4682,9 @@ app.get('/api/works/:id', requireAuth, async (req, res) => {
       hasDrumTrack: row.has_drum_track || false,
       authors,
       isLiked: row.is_liked || false,
+      // 1207 下载工程: 开关值+参与者判定(详情页下载按钮判定源;C 层口径=作品中有分轨的人)
+      allowDownload: row.allow_public_download || false,
+      isParticipant: row.is_participant || false,
     }
 
     res.json({ ok: true, work })
@@ -4763,6 +4773,45 @@ app.post('/api/works/:id/play', requireAuth, async (req, res) => {
     res.json({ ok: true })
   } catch (err) {
     console.error('Work play error:', err)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
+
+// ========== 1207 下载工程: 作品缩混成品下载(欢哥晚三终稿·判定序四层全在服务端) ==========
+// A 审核态(公域可见口径: published ∧ 审毕 ∧ 未下架;审核中=镜像 play 端点 403 口径)
+// B 发表者开关(开=全员可下,不分免费付费——两轴正交,不碰 checkEntitlement)
+// C 参与者=作品中有分轨的人(user_id ∈ work_authors;匿名=身份层雪花恒在;
+//   发表人无分轨亦不放行——发表动作零加权,1207 欢哥拍板)
+// 防直链=与 play 同款水位(同文件同暴露模型,门在 API 流程层);文件名=作品发表名逐字,
+// 仅文件系统非法字符(/ \)替换,其余原样;壳 will-download 弹系统保存框取本端点文件名
+app.get('/api/works/:id/download', requireAuth, async (req, res) => {
+  try {
+    const { id } = req.params
+    const w = await pool.query(
+      `SELECT mp3_path, title, status, audio_review, taken_down_at, allow_public_download,
+              EXISTS(SELECT 1 FROM work_authors wa WHERE wa.work_id = works.id AND wa.user_id = $2) AS is_participant
+       FROM works WHERE id = $1`,
+      [id, req.userId]
+    )
+    // A 层: 不存在/下架/审核拒绝(拒绝即自动置 taken_down)→ 404,与公域可见口径一致
+    if (w.rows.length === 0 || w.rows[0].status !== 'published' || w.rows[0].taken_down_at) {
+      return res.status(404).json({ ok: false, msg: '作品不存在或已下架' })
+    }
+    if (w.rows[0].audio_review === 'pending') {
+      return res.status(403).json({ ok: false, code: 'AUDIO_REVIEWING', msg: '该作品音频审核中，通常几分钟内完成' })
+    }
+    // B 开 → 放行;C 关 → 仅参与者
+    if (!w.rows[0].allow_public_download && !w.rows[0].is_participant) {
+      return res.status(403).json({ ok: false, code: 'DOWNLOAD_NOT_OPEN', msg: '该作品发表者未开放下载。' })
+    }
+    const mp3Path = w.rows[0].mp3_path
+    if (!mp3Path || !fs.existsSync(mp3Path)) {
+      return res.status(404).json({ ok: false, msg: '作品文件不存在' })
+    }
+    const safeName = String(w.rows[0].title || '作品').replace(/[/\\]/g, '_')
+    res.download(mp3Path, `${safeName}.mp3`)
+  } catch (err) {
+    console.error('Work download error:', err)
     res.status(500).json({ ok: false, msg: '服务器错误' })
   }
 })

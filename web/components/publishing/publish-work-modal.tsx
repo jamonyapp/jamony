@@ -12,7 +12,6 @@ import {
   Shield,
   Upload,
   RefreshCw,
-  ChevronDown,
   ChevronRight,
   AlertTriangle,
   Headphones,
@@ -319,7 +318,9 @@ export default function PublishWorkModal({
   const [remixSource, setRemixSource] = useState("")
   const [intro, setIntro] = useState("")
   const [agreed, setAgreed] = useState(false)
-  const [declOpen, setDeclOpen] = useState(false)
+  // 1207 下载工程: 下载开关(必选项·默认关,发表时一次性决定) + 声明弹窗(原内嵌滚动框退役)
+  const [allowDownload, setAllowDownload] = useState(false)
+  const [declModalOpen, setDeclModalOpen] = useState(false)
 
   const nonAnonAuthors = authors.filter((a) => !a.anonymous)
 
@@ -413,7 +414,7 @@ export default function PublishWorkModal({
     setRemixSource("")
     setIntro("")
     setAgreed(false)
-    setDeclOpen(false)
+    setDeclModalOpen(false)
     setPlaying(false)
     setCurrent(0)
     setDuration(0)
@@ -603,6 +604,7 @@ export default function PublishWorkModal({
         }
 
         fd.append("has_drum_track", hasDrumTrack ? "true" : "false")
+        fd.append("allow_public_download", allowDownload ? "true" : "false") // 1207 下载工程: 一次性决定
         fd.append("agreed", "true") // 点到发表必然已勾选
         fd.append("publisher_user_id", String(currentUserId))
         // 1026 闸4：混音快照随发落档（服务端终审+works.mix_params 溯源）
@@ -1044,6 +1046,30 @@ export default function PublishWorkModal({
                   </div>
                 </div>
 
+                {/* 作品简介(1207 欢哥重排: 名称→简介→风格→版权) */}
+                <div>
+                  <label className="text-xs" style={{ color: "#9A9A9A" }}>
+                    作品简介
+                  </label>
+                  <div className="relative mt-1.5">
+                    <textarea
+                      value={intro}
+                      onChange={(e) => setIntro(e.target.value)}
+                      maxLength={100}
+                      rows={2}
+                      className="jamony-input w-full resize-none rounded-lg border px-3 py-2 text-xs text-white transition-all duration-200"
+                      style={{ backgroundColor: "#141414", borderColor: "#2A2A2A" }}
+                      placeholder="一句话介绍一下这首作品（建议填写）"
+                    />
+                    <span
+                      className="pointer-events-none absolute bottom-2 right-3 text-xs"
+                      style={{ color: "#5A5A5A" }}
+                    >
+                      {intro.length}/50
+                    </span>
+                  </div>
+                </div>
+
                 {/* 风格 */}
                 <div>
                   <label className="text-xs" style={{ color: "#9A9A9A" }}>
@@ -1131,28 +1157,20 @@ export default function PublishWorkModal({
                   </div>
                 )}
 
-                {/* 作品简介 */}
+                {/* 1207 下载工程: 下载开关(必选项·默认关;发表时一次性决定,发表后不支持更改) */}
                 <div>
-                  <label className="text-xs" style={{ color: "#9A9A9A" }}>
-                    作品简介
-                  </label>
-                  <div className="relative mt-1.5">
-                    <textarea
-                      value={intro}
-                      onChange={(e) => setIntro(e.target.value)}
-                      maxLength={100}
-                      rows={2}
-                      className="jamony-input w-full resize-none rounded-lg border px-3 py-2 text-xs text-white transition-all duration-200"
-                      style={{ backgroundColor: "#141414", borderColor: "#2A2A2A" }}
-                      placeholder="一句话介绍一下这首作品（建议填写）"
+                  <label className="flex items-center gap-2 text-xs text-white">
+                    <input
+                      type="checkbox"
+                      checked={allowDownload}
+                      onChange={(e) => setAllowDownload(e.target.checked)}
+                      className="h-4 w-4 accent-[#9933FF]"
                     />
-                    <span
-                      className="pointer-events-none absolute bottom-2 right-3 text-xs"
-                      style={{ color: "#5A5A5A" }}
-                    >
-                      {intro.length}/50
-                    </span>
-                  </div>
+                    是否允许其他 jamony 用户下载该作品
+                  </label>
+                  <p className="mt-1.5 pl-6 text-xs leading-relaxed" style={{ color: "#8A8A8A" }}>
+                    下载权限设定后不支持更改。
+                  </p>
                 </div>
 
                 {/* 不可删除提醒 */}
@@ -1179,26 +1197,14 @@ export default function PublishWorkModal({
                       全部作者已阅读并同意声明
                     </label>
                     <button
-                      onClick={() => setDeclOpen((o) => !o)}
+                      onClick={() => setDeclModalOpen(true)}
                       className="flex items-center gap-0.5 text-xs transition-all duration-200 active:scale-[0.97]"
                       style={{ color: "#9933FF" }}
                     >
                       查看完整声明
-                      {declOpen ? (
-                        <ChevronDown className="h-3.5 w-3.5" />
-                      ) : (
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      )}
+                      <ChevronRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  {declOpen && (
-                    <div
-                      className="mt-2 max-h-40 overflow-y-auto whitespace-pre-line rounded-lg border p-3 text-xs leading-relaxed"
-                      style={{ borderColor: "#2A2A2A", color: "#B0B0B0" }}
-                    >
-                      {DECLARATION}
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
@@ -1244,6 +1250,36 @@ export default function PublishWorkModal({
                   style={{ background: "linear-gradient(90deg,#9933FF,#FF33AA)" }}
                 >
                   确认
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 1207 欢哥定稿: 完整声明=弹窗(原内嵌滚动框退役;confirmOpen 同款卡内弹层制式) */}
+        {declModalOpen && (
+          <div
+            className="absolute inset-0 z-40 flex items-center justify-center p-4"
+            style={{ background: "rgba(0,0,0,0.78)", backdropFilter: "blur(4px)" }}
+          >
+            <div
+              className="jamony-modal-enter flex w-full max-w-md flex-col rounded-2xl border"
+              style={{ backgroundColor: "#0D0D0D", borderColor: "#1A1A1A" }}
+            >
+              <p className="px-5 pt-5 text-sm font-semibold text-white">jamony 作品发布声明</p>
+              <div
+                className="mx-5 my-3 max-h-[52vh] overflow-y-auto whitespace-pre-line text-xs leading-relaxed"
+                style={{ color: "#B0B0B0" }}
+              >
+                {DECLARATION}
+              </div>
+              <div className="flex justify-end border-t px-5 py-3.5" style={{ borderColor: "#1A1A1A" }}>
+                <button
+                  onClick={() => setDeclModalOpen(false)}
+                  className="rounded-[8px] px-5 py-1.5 text-xs font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.97]"
+                  style={{ background: "linear-gradient(90deg,#9933FF,#FF33AA)" }}
+                >
+                  知道了
                 </button>
               </div>
             </div>
