@@ -1588,7 +1588,8 @@ CREATE TABLE public.works (
     audio_reviewed_at timestamp with time zone,
     asr_task_id text DEFAULT ' '::text NOT NULL,
     mix_params jsonb,
-    taken_down_at timestamp with time zone
+    taken_down_at timestamp with time zone,
+    allow_public_download boolean DEFAULT false NOT NULL  -- 1207晚 下载工程(migration add-work-download.sql)
 );
 
 
