@@ -1158,10 +1158,13 @@ export default function PublishWorkModal({
                 )}
 
                 {/* 1207 下载工程: 下载开关(必选项·默认关;发表时一次性决定,发表后不支持更改;
-                    欢哥晚五: 勾选项退役,设置页托盘开关同款制式) */}
+                    欢哥晚五: 勾选项退役,设置页托盘开关同款制式;晚六: 删「是否」+行内「是/否」状态字) */}
                 <div>
                   <div className="flex items-center justify-between">
-                    <div className="pr-3 text-xs text-white">是否允许其他 jamony 用户下载该作品</div>
+                    <div className="flex items-center gap-1.5 pr-3 text-xs text-white">
+                      允许其他 jamony 用户下载该作品
+                      <span style={{ color: allowDownload ? "#9933FF" : "#6A6A6A" }}>{allowDownload ? "是" : "否"}</span>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setAllowDownload((v) => !v)}
