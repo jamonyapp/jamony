@@ -4302,6 +4302,8 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
     }
 
     const { title, style, copyright, cover_song, cover_author, source, description, duration, cover_gradient, has_drum_track, agreed, authors_json, allow_public_download } = req.body
+    // 1207 深夜·歌词工程: 选填≤2000字(欢哥五点方案);CRLF 归一(存储统一 \n,展示层 pre-wrap 所见即所得)
+    const lyrics = String(req.body.lyrics || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim()
     const publisher_user_id = req.userId
 
     if (!title || !style || !copyright) {
@@ -4314,7 +4316,8 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
     if (String(cover_author || '').trim().length > 30) return res.status(400).json({ ok: false, msg: '原作者最多 30 字' })
     if (String(source || '').trim().length > 50) return res.status(400).json({ ok: false, msg: '素材来源最多 50 字' })
     if (String(description || '').trim().length > 100) return res.status(400).json({ ok: false, msg: '作品简介最多 100 字' })
-    const publishText = [title, description, cover_song, cover_author, source].filter(v => typeof v === 'string' && v.trim()).join('\n')
+    if (lyrics.length > 2000) return res.status(400).json({ ok: false, msg: '歌词最多 2000 字' })
+    const publishText = [title, description, cover_song, cover_author, source, lyrics].filter(v => typeof v === 'string' && v.trim()).join('\n')
     if (!(await moderatePublishText('work', null, publisher_user_id, req.nickname, publishText))) {
       return res.status(400).json({ ok: false, msg: MODERATION_REJECT_MSG })
     }
@@ -4422,9 +4425,9 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
     // 先插入 works 获取 workId(1024 音频线: audio_review='pending'——公域不可见, 本人可见挂审核中角标, 审毕解锁)
     const workId = nextId() // 1025 雪花: 显式发号
     const work = await pool.query(
-      `INSERT INTO works (id, room_id, session_id, publisher_user_id, title, style, copyright_type, cover_song, cover_author, source, description, duration, cover_gradient, has_drum_track, agreed, status, audio_review, mix_params, allow_public_download)
-       VALUES ($15, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'published', 'pending', $16, $17)`,
-      [roomId, sessionId, publisher_user_id, title, style, copyright, cover_song || '', cover_author || '', source || '', description || '', duration || '', cover_gradient || '', has_drum_track === 'true', agreed === 'true', workId, JSON.stringify(mixSnapshot), allow_public_download === 'true']
+      `INSERT INTO works (id, room_id, session_id, publisher_user_id, title, style, copyright_type, cover_song, cover_author, source, description, duration, cover_gradient, has_drum_track, agreed, status, audio_review, mix_params, allow_public_download, lyrics)
+       VALUES ($15, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'published', 'pending', $16, $17, $18)`,
+      [roomId, sessionId, publisher_user_id, title, style, copyright, cover_song || '', cover_author || '', source || '', description || '', duration || '', cover_gradient || '', has_drum_track === 'true', agreed === 'true', workId, JSON.stringify(mixSnapshot), allow_public_download === 'true', lyrics]
     )
 
     // ⭐ 审计落档：闸3放行记录关联 work_id（1031 立宪；拦截路径已在上方落档）
@@ -4685,6 +4688,8 @@ app.get('/api/works/:id', requireAuth, async (req, res) => {
       // 1207 下载工程: 开关值+参与者判定(详情页下载按钮判定源;C 层口径=作品中有分轨的人)
       allowDownload: row.allow_public_download || false,
       isParticipant: row.is_participant || false,
+      // 1207 深夜·歌词工程: 详情页歌词板块(w.* 已含列)
+      lyrics: row.lyrics || '',
     }
 
     res.json({ ok: true, work })
@@ -4704,7 +4709,7 @@ app.get('/api/works/:id/public', async (req, res) => {
     const result = await pool.query(`
       SELECT w.id, w.title, w.cover_gradient, w.cover_image_path, w.mp3_path, w.duration,
              w.style, w.copyright_type, w.description, w.cover_song, w.cover_author,
-             w.plays, w.likes, w.created_at,
+             w.plays, w.likes, w.created_at, w.lyrics,
              (SELECT COALESCE(json_agg(row_to_json(wa_sub)), '[]'::json)
               FROM (
                 SELECT COALESCE(u.nickname, wa.nickname) AS nickname, wa.instrument_category, wa.is_anonymous, COALESCE(u.is_system, FALSE) AS is_system,
@@ -4751,6 +4756,8 @@ app.get('/api/works/:id/public', async (req, res) => {
       gradient: row.cover_gradient || 'linear-gradient(135deg, #00AAFF, #9933FF)',
       coverUrl: row.cover_image_path ? row.cover_image_path.replace('/var/jamony/works', '/works') : '',
       mp3Url: row.mp3_path ? row.mp3_path.replace('/var/jamony/works', '/works') : '',
+      // 1207 深夜·歌词工程: 落地页歌词板块(公域门面——词在发表时已过机审,过审才存)
+      lyrics: row.lyrics || '',
     }
     res.set('Cache-Control', 'public, max-age=60')
     res.json({ ok: true, work })

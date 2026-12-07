@@ -4,6 +4,7 @@ import { Play, Heart } from "lucide-react"
 import { ShareCoverPlayer } from "@/components/share/share-cover-player"
 import { WechatShare } from "@/components/share/wechat-share"
 import { VinylRecord } from "@/components/jamony/vinyl-record"
+import { WorkLyrics } from "@/components/jamony/work-lyrics"
 
 // 1110 作品分享落地页(公开免登录,微信/微博/桌面浏览器通吃): 三秒内看到封面听到歌。
 // 不带: 评论/相关推荐/用户卡/登录墙/左栏/桌面壳;状态闸=只渲染 published(下架/删除=404,
@@ -42,6 +43,7 @@ type PublicWork = {
   gradient: string
   coverUrl: string
   mp3Url: string
+  lyrics: string
 }
 
 async function fetchWork(id: string): Promise<PublicWork | null> {
@@ -159,6 +161,15 @@ export default async function ShareWorkPage({ params }: { params: Promise<{ id: 
             )}
           </div>
         </div>
+        {/* 1207 深夜·歌词工程: 参与乐手下方歌词板块(无词不渲染;默认10行折叠;词在发表时已过机审) */}
+        {w.lyrics && (
+          <div className="mt-5 text-left">
+            <div className="text-sm font-medium text-zinc-100">歌词</div>
+            <div className="mt-3">
+              <WorkLyrics lyrics={w.lyrics} />
+            </div>
+          </div>
+        )}
         {w.nature === "翻唱" && w.coverSong && (
           <div className="mt-2 text-center text-xs text-zinc-500">
             原曲:{w.coverSong}

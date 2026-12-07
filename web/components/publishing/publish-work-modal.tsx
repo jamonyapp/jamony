@@ -96,11 +96,11 @@ const STYLES = [
 const PALETTE = ["#00AAFF", "#9933FF", "#FF33AA", "#BBEE00"]
 
 const DECLARATION = `【jamony 作品发布声明】
-1. 共创：本作品由房间内所有授权参与者共同创作，所有署名作者共享创作权，无独占者。发表者仅代为发起流程，不享额外权益。任何商用行为请联系创作者或创作者之前自行协商。
+1. 共创：本作品由房间内所有授权参与者共同创作，所有署名作者共享创作权，无独占者。发表者仅代为发起流程，不享额外权益。任何商用行为请联系创作者或创作者之间自行协商。
 2. 责任：所有署名作者对本作品内容（演奏、改编、来源标注）共同负责。jamony 仅作展示与技术平台，不参与创作，不承担任何连带责任。
 3. 不可删除：作品一经发表不可删除。退出署名须至「个人信息页 → 我参与的作品」取消署名（变更匿名，不可恢复）。
 4. 版权与来源：原创须为共创者原创；翻唱/Remix 建议标注来源。涉第三方版权由作者自行处理授权。
-5. 投诉下架：jamony 实行「通知-删除」避风港规则，有权对涉权/违规作品经核实后下架。`
+5. jamony 有权对涉权/违规作品经核实后下架。`
 
 /* 随机品牌渐变 */
 function randomGradient(): string {
@@ -317,6 +317,9 @@ export default function PublishWorkModal({
   const [coverAuthor, setCoverAuthor] = useState("")
   const [remixSource, setRemixSource] = useState("")
   const [intro, setIntro] = useState("")
+  // 1207 深夜·歌词工程: 选填≤2000字,入口行+弹窗编辑(长文内部滚动;编辑即生效)
+  const [lyrics, setLyrics] = useState("")
+  const [lyricsModalOpen, setLyricsModalOpen] = useState(false)
   const [agreed, setAgreed] = useState(false)
   // 1207 下载工程: 下载开关(必选项·默认关,发表时一次性决定) + 声明弹窗(原内嵌滚动框退役)
   const [allowDownload, setAllowDownload] = useState(false)
@@ -413,6 +416,8 @@ export default function PublishWorkModal({
     setCoverAuthor("")
     setRemixSource("")
     setIntro("")
+    setLyrics("")
+    setLyricsModalOpen(false)
     setAgreed(false)
     setDeclModalOpen(false)
     setPlaying(false)
@@ -589,6 +594,8 @@ export default function PublishWorkModal({
           fd.append("source", remixSource)
         }
         fd.append("description", intro)
+        // 1207 深夜·歌词工程: 选填,非空才送(空=纯器乐无词)
+        if (lyrics.trim()) fd.append("lyrics", lyrics)
         // 1026 注入模式：时长=区间裁剪后的成品真实时长
         fd.append("duration", injectedMix ? fmt(injectedMix.durationSec) : session.duration)
 
@@ -748,9 +755,9 @@ export default function PublishWorkModal({
         onClick={(e) => { e.stopPropagation(); mouseDownOnCardRef.current = false }}
         onMouseDown={() => { mouseDownOnCardRef.current = true }}
       >
-        {/* 头部 */}
+        {/* 头部(1207 欢哥令:压高防右栏出屏 py-4→3) */}
         <div
-          className="flex items-center justify-between border-b px-5 py-4"
+          className="flex items-center justify-between border-b px-5 py-3"
           style={{ borderColor: "#1A1A1A" }}
         >
           <h2 className="text-base font-semibold text-white">发表作品</h2>
@@ -767,7 +774,7 @@ export default function PublishWorkModal({
         {state === "success" ? (
           <SuccessBody onClose={handleSuccessClose} />
         ) : (
-          <div className="flex-1 overflow-y-auto px-5 py-5">
+          <div className="flex-1 overflow-y-auto px-5 py-3.5">
             {/* 混音提示（全宽） */}
             <MixNotice
               mixDone={mixDone}
@@ -778,8 +785,8 @@ export default function PublishWorkModal({
               onAbort={onClose}
             />
 
-            {/* 两栏布局 */}
-            <div className="mt-4 flex gap-5">
+            {/* 两栏布局(1207 压高: mt-4→3) */}
+            <div className="mt-3 flex gap-5">
               {/* ===== 左栏：封面+播放器+信息 ===== */}
               <div className="w-80 shrink-0 flex flex-col gap-3">
                 {cropOpen && cropImageSrc ? (
@@ -1021,8 +1028,8 @@ export default function PublishWorkModal({
                 </div>
               </div>
 
-              {/* ===== 右栏：表单 ===== */}
-              <div className="flex-1 space-y-4">
+              {/* ===== 右栏：表单(1207 欢哥令:压缩板块间距防滚动出屏 space-y-4→3→2.5) ===== */}
+              <div className="flex-1 space-y-2.5">
                 {/* 作品名称 */}
                 <div>
                   <label className="text-xs" style={{ color: "#9A9A9A" }}>
@@ -1068,6 +1075,24 @@ export default function PublishWorkModal({
                       {intro.length}/50
                     </span>
                   </div>
+                </div>
+
+                {/* 1207 深夜·歌词工程: 入口行(选填;长文弹窗编辑——欢哥定稿,右栏不膨胀) */}
+                <div>
+                  <label className="text-xs" style={{ color: "#9A9A9A" }}>
+                    歌词<span style={{ color: "#6A6A6A" }}>（作品发布后不支持修改）</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setLyricsModalOpen(true)}
+                    className="mt-1.5 flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-xs transition-all duration-200 hover:border-[#3A3A3A] active:scale-[0.99]"
+                    style={{ backgroundColor: "#141414", borderColor: "#2A2A2A", color: lyrics.trim() ? "#FFFFFF" : "#5A5A5A" }}
+                  >
+                    <span className="truncate">
+                      {lyrics.trim() ? `已填写 ${lyrics.trim().length} 字 · 点击编辑` : "+ 点击填写歌词"}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0" style={{ color: "#5A5A5A" }} />
+                  </button>
                 </div>
 
                 {/* 风格 */}
@@ -1178,14 +1203,14 @@ export default function PublishWorkModal({
                       </button>
                     </div>
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "#8A8A8A" }}>
+                  <p className="mt-1 text-xs leading-relaxed" style={{ color: "#8A8A8A" }}>
                     下载权限设定后不支持更改。
                   </p>
                 </div>
 
-                {/* 不可删除提醒 */}
+                {/* 不可删除提醒(1207 欢哥令:上下余量收缩 py-2.5→1.5 防右栏出屏) */}
                 <div
-                  className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs leading-relaxed"
+                  className="flex items-start gap-2 rounded-lg border px-3 py-1.5 text-xs leading-relaxed"
                   style={{ backgroundColor: "#161616", borderColor: "#2A2A2A", color: "#8A8A8A" }}
                 >
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color: "#FF3B5C" }} />
@@ -1260,6 +1285,47 @@ export default function PublishWorkModal({
                   style={{ background: "linear-gradient(90deg,#9933FF,#FF33AA)" }}
                 >
                   确认
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 1207 深夜·歌词工程: 歌词编辑弹窗(长文内部滚动;编辑即生效——打的字实时进 state,完成只是关窗,无取消丢弃歧义) */}
+        {lyricsModalOpen && (
+          <div
+            className="absolute inset-0 z-40 flex items-center justify-center p-4"
+            style={{ background: "rgba(0,0,0,0.78)", backdropFilter: "blur(4px)" }}
+          >
+            <div
+              className="jamony-modal-enter flex w-full max-w-lg flex-col rounded-2xl border"
+              style={{ backgroundColor: "#0D0D0D", borderColor: "#1A1A1A" }}
+            >
+              <p className="px-5 pt-5 text-sm font-semibold text-white">填写歌词</p>
+              <div className="mx-5 my-3">
+                <textarea
+                  value={lyrics}
+                  onChange={(e) => setLyrics(e.target.value.slice(0, 2000))}
+                  maxLength={2000}
+                  rows={10}
+                  className="jamony-input max-h-[52vh] w-full resize-none overflow-y-auto rounded-lg border px-3 py-2 text-xs leading-relaxed text-white"
+                  style={{ backgroundColor: "#141414", borderColor: "#2A2A2A" }}
+                  placeholder="粘贴或输入歌词…"
+                />
+                <div className="mt-1.5 flex items-center justify-between text-xs">
+                  <span style={{ color: "#8A8A8A" }}>歌词建议逐句折行填写。</span>
+                  <span style={{ color: lyrics.length >= 2000 ? "#FF3B5C" : "#5A5A5A" }}>
+                    {lyrics.length}/2000
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-end border-t px-5 py-3.5" style={{ borderColor: "#1A1A1A" }}>
+                <button
+                  onClick={() => setLyricsModalOpen(false)}
+                  className="rounded-[8px] px-5 py-1.5 text-xs font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.97]"
+                  style={{ background: "linear-gradient(90deg,#9933FF,#FF33AA)" }}
+                >
+                  完成
                 </button>
               </div>
             </div>
@@ -1415,7 +1481,7 @@ function Footer({
         <div className="flex gap-3">
           <button
             onClick={onBack}
-            className="rounded-lg border px-5 py-2 text-sm transition-all duration-200 hover:text-white active:scale-[0.97]"
+            className="rounded-lg border px-5 py-1.5 text-sm transition-all duration-200 hover:text-white active:scale-[0.97]"
             style={{ borderColor: "#2A2A2A", color: "#8A8A8A" }}
           >
             返回修改
@@ -1441,7 +1507,7 @@ function Footer({
         </div>
         <button
           onClick={onClose}
-          className="rounded-lg border px-5 py-2 text-sm transition-all duration-200 hover:text-white active:scale-[0.97]"
+          className="rounded-lg border px-5 py-1.5 text-sm transition-all duration-200 hover:text-white active:scale-[0.97]"
           style={{ borderColor: "#2A2A2A", color: "#8A8A8A" }}
         >
           关闭
@@ -1452,10 +1518,10 @@ function Footer({
 
   /* form */
   return (
-    <div className="flex items-center justify-between gap-3 border-t px-5 py-4" style={border}>
+    <div className="flex items-center justify-between gap-3 border-t px-5 py-2.5" style={border}>
       <button
         onClick={onClose}
-        className="rounded-lg border px-5 py-2 text-sm transition-all duration-200 hover:text-white active:scale-[0.97]"
+        className="rounded-lg border px-5 py-1.5 text-sm transition-all duration-200 hover:text-white active:scale-[0.97]"
         style={{ borderColor: "#2A2A2A", color: "#8A8A8A" }}
       >
         取消
@@ -1469,7 +1535,7 @@ function Footer({
         <button
           onClick={onPublish}
           disabled={publishDisabled}
-          className="rounded-[10px] px-5 py-2 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-[10px] px-5 py-1.5 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
           style={{ background: "linear-gradient(90deg,#9933FF,#FF33AA)" }}
         >
           一键发表

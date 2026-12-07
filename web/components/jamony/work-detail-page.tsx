@@ -13,6 +13,7 @@ import { type Track } from "@/lib/jamony-data"
 import { useAuth } from "@/lib/auth-context"
 import { Avatar } from "@/components/jamony/avatar"
 import { useCenterToast } from "@/components/jamony/center-toast"
+import { WorkLyrics } from "@/components/jamony/work-lyrics"
 
 const GRADIENTS = [
   "linear-gradient(135deg, #00AAFF, #9933FF)",
@@ -112,6 +113,8 @@ function WorkDetailInner() {
   const [allowDownload, setAllowDownload] = useState(false)
   const [isParticipant, setIsParticipant] = useState(false)
   const denyToast = useCenterToast(80)
+  // 1207 深夜·歌词工程: 歌词内容(折叠态在 WorkLyrics 组件内部)
+  const [lyrics, setLyrics] = useState("")
   const [commentText, setCommentText] = useState("")
   const [track, setTrack] = useState<Track | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
@@ -292,6 +295,7 @@ function WorkDetailInner() {
         setLiked(w.isLiked || false)
         setAllowDownload(Boolean(w.allowDownload))
         setIsParticipant(Boolean(w.isParticipant))
+        setLyrics(w.lyrics || "")
         setWorkAuthors(w.authors || [])
         setAnonymousCount(w.anonymousCount || 0)
         setIntro(w.description || "")
@@ -583,6 +587,14 @@ function WorkDetailInner() {
             </p>
           )}
         </section>
+
+        {/* 1207 深夜·歌词工程: 歌词板块(欢哥定位=参与乐手下/评论区上;无词不渲染;默认10行折叠可开可回) */}
+        {lyrics && (
+          <section className="mt-10">
+            <SectionTitle>歌词</SectionTitle>
+            <WorkLyrics lyrics={lyrics} />
+          </section>
+        )}
 
         {/* 评论区 — 可滚动 + 时间戳 + 输入框 */}
         <section id="comments" className="mt-10">

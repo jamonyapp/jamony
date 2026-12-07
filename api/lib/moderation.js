@@ -92,34 +92,49 @@ async function moderateText(text) {
   try {
     const c = getClient();
     if (c) {
-      let content = n;
-      if (content.length > 600) { console.warn('[moderation] 文本超600字符截断送审 len=' + content.length); content = content.slice(0, 600); }
-      const resp = await c.client.textModerationWithOptions(
-        new c.Req({ service: 'comment_detection', serviceParameters: JSON.stringify({ content }) }),
-        { timeoutMs: 3000 }
-      );
-      const body = (resp && resp.body) || {};
-      const code = body.code !== undefined ? body.code : body.Code;
-      const data = body.data || body.Data || {};
-      // 1104 实测: 判定详情嵌在 data.reason 的 JSON 字符串里({riskLevel,riskTips,riskWords}), labels 在 data.labels(逗号串)
-      let reason = {};
-      try { reason = typeof data.reason === 'string' ? JSON.parse(data.reason) : (data.reason || {}); } catch (e) { reason = {}; }
-      const level = String(reason.riskLevel || 'none').toLowerCase();
-      const words = String(reason.riskWords || '');
-      const labels = String(data.labels || reason.riskTips || '');
-      hits = (level === 'none' || level === 'low') ? [] : [{ word: words ? (labels.split(',').slice(0, 5).join('/') + ':' + words) : (labels || level), category: level }];
-      if (code !== undefined && Number(code) !== 200) console.error('[moderation] 云审非200 code=' + code + ' fail-open');
-      else if (level === 'high' || level === 'medium') {
-        // 白名单层: riskWords 全部命中才放行(pass+留痕不计数); 部分命中维持原判
-        const wordList = words ? words.split(/[,，、]/).map((w) => w.trim().toLowerCase()).filter(Boolean) : [];
-        const wl = await getWhitelist();
-        const allIn = wordList.length > 0 && wordList.every((w) => wl.has(w));
-        if (allIn) {
-          hits = [{ word: '白名单放行:' + words, category: 'whitelist' }];
-          verdict = 'pass';
-        } else {
-          verdict = level === 'high' ? 'reject' : 'suspect';
+      // 1207 深夜·歌词工程: 增强版单条600上限(1104 实测)——超长分块「并行」送审,结果取最严(hits 合并)。
+      // 原「截断送审」退役 = 尾部漏审洞关闭;歌词2000字=4片,其他字段限长均<600 零影响。
+      const CHUNK = 600;
+      const chunks = [];
+      if (n.length > CHUNK) {
+        console.warn('[moderation] 文本超600分块送审 len=' + n.length + ' chunks=' + Math.ceil(n.length / CHUNK));
+        for (let i = 0; i < n.length; i += CHUNK) chunks.push(n.slice(i, i + CHUNK));
+      } else chunks.push(n);
+      const results = await Promise.all(chunks.map(async (content) => {
+        const resp = await c.client.textModerationWithOptions(
+          new c.Req({ service: 'comment_detection', serviceParameters: JSON.stringify({ content }) }),
+          { timeoutMs: 3000 }
+        );
+        const body = (resp && resp.body) || {};
+        const code = body.code !== undefined ? body.code : body.Code;
+        const data = body.data || body.Data || {};
+        // 1104 实测: 判定详情嵌在 data.reason 的 JSON 字符串里({riskLevel,riskTips,riskWords}), labels 在 data.labels(逗号串)
+        let reason = {};
+        try { reason = typeof data.reason === 'string' ? JSON.parse(data.reason) : (data.reason || {}); } catch (e) { reason = {}; }
+        const level = String(reason.riskLevel || 'none').toLowerCase();
+        const words = String(reason.riskWords || '');
+        const labels = String(data.labels || reason.riskTips || '');
+        if (code !== undefined && Number(code) !== 200) { console.error('[moderation] 云审非200 code=' + code + ' fail-open(该块)'); return { verdict: 'pass', hits: [] }; }
+        if (level === 'high' || level === 'medium') {
+          // 白名单层: riskWords 全部命中才放行(pass+留痕不计数); 部分命中维持原判
+          const wordList = words ? words.split(/[,，、]/).map((w) => w.trim().toLowerCase()).filter(Boolean) : [];
+          const wl = await getWhitelist();
+          const allIn = wordList.length > 0 && wordList.every((w) => wl.has(w));
+          if (allIn) return { verdict: 'pass', hits: [{ word: '白名单放行:' + words, category: 'whitelist' }] };
+          const chits = [{ word: words ? (labels.split(',').slice(0, 5).join('/') + ':' + words) : (labels || level), category: level }];
+          return { verdict: level === 'high' ? 'reject' : 'suspect', hits: chits };
         }
+        return { verdict: 'pass', hits: [] };
+      }));
+      // 取最严: reject > suspect > pass;白名单放行标记保留供上层留痕
+      if (results.some((r) => r.verdict === 'reject')) {
+        verdict = 'reject';
+        hits = results.filter((r) => r.verdict === 'reject').flatMap((r) => r.hits);
+      } else if (results.some((r) => r.verdict === 'suspect')) {
+        verdict = 'suspect';
+        hits = results.filter((r) => r.verdict === 'suspect').flatMap((r) => r.hits);
+      } else {
+        hits = results.flatMap((r) => r.hits).filter((h) => h.category === 'whitelist');
       }
     }
   } catch (e) {

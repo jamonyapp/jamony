@@ -1589,7 +1589,8 @@ CREATE TABLE public.works (
     asr_task_id text DEFAULT ' '::text NOT NULL,
     mix_params jsonb,
     taken_down_at timestamp with time zone,
-    allow_public_download boolean DEFAULT false NOT NULL  -- 1207晚 下载工程(migration add-work-download.sql)
+    allow_public_download boolean DEFAULT false NOT NULL,  -- 1207晚 下载工程(migration add-work-download.sql)
+    lyrics text DEFAULT ''::text NOT NULL  -- 1208凌晨 歌词工程(migration add-work-lyrics.sql)
 );
 
 
