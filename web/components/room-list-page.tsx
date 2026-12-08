@@ -10,6 +10,8 @@ import { CreateRoomModal } from "@/components/create-room-modal"
 import { RoomDetailModal } from "@/components/room-detail-modal"
 import { FilterSelect } from "@/components/jamony/filter-select"
 import { useAuth } from "@/lib/auth-context"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
+import { useBillingGate } from "@/hooks/use-billing-gate"
 import { PROFICIENCY_MAP, PROFICIENCY_ORDER } from "@/lib/proficiency"
 
 type RoomItem = {
@@ -109,6 +111,14 @@ export function RoomListPage() {
   const [latency, setLatency] = useState(28)
   const [loading, setLoading] = useState(true)
   const { loggedIn, setShowLoginModal } = useAuth()
+  // 1209 卡口前移(欢哥令): 大厅两处「创建房间」(门牌码右按钮+空态中央按钮)意图起点拦
+  const { shouldGate } = useBillingGate()
+  const [paywallOpen, setPaywallOpen] = useState(false)
+  const gateOrOpenRoom = () => {
+    if (!loggedIn) { setShowLoginModal(true); return }
+    if (shouldGate) { setPaywallOpen(true); return }
+    setModalOpen(true)
+  }
 
   const fetchRooms = () => {
     // 延迟测纯网络（/api/ping 不查 DB），与拉房间解耦，避免 DB 耗时虚高延迟
@@ -234,7 +244,7 @@ export function RoomListPage() {
                 className="w-full rounded-[10px] border px-4 py-1.5 pl-10 text-sm text-white outline-none transition-colors placeholder:text-[#666] focus:border-[#9933FF]"
                 style={{ background: "#0D0D0D", borderColor: "#1A1A1A" }} />
             </div>
-            <button onClick={() => { if (!loggedIn) { setShowLoginModal(true); return }; setModalOpen(true) }}
+            <button onClick={gateOrOpenRoom}
               className="flex items-center gap-1.5 self-start rounded-[10px] px-4 py-2 text-sm font-semibold text-white transition-all duration-200 hover:brightness-110 active:scale-[0.97] sm:self-auto"
               style={{ backgroundImage: "linear-gradient(90deg, #9933ff 0%, #ff33aa 100%)" }}>
               <Plus className="h-4 w-4" />创建房间
@@ -269,7 +279,7 @@ export function RoomListPage() {
         ) : tabTotal === 0 ? (
           <EmptyState
             message={tab === "public" ? "还没有公开房间，来创建一个吧！" : "还没有加密房间，来创建一个吧！"}
-            onCreate={() => setModalOpen(true)} />
+            onCreate={gateOrOpenRoom} />
         ) : (
           <div className="py-[60px] text-center text-sm text-[#9A9A9A]">没有找到符合条件的房间</div>
         )}
@@ -283,6 +293,7 @@ export function RoomListPage() {
       </main>
       <RoomDetailModal roomId={detailRoomId} onClose={() => { setDetailRoomId(null); fetchRooms() }} />
       <CreateRoomModal open={modalOpen} onClose={() => { setModalOpen(false); fetchRooms() }} />
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} />
     </div>
   )
 }
