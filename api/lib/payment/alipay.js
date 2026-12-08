@@ -27,7 +27,7 @@ class AlipayProvider {
         total_amount: (order.amount / 100).toFixed(2), // 分→元(两位)
         subject: order.description,
         product_code: 'FAST_INSTANT_TRADE_PAY', // page.pay 硬必填(缺=收银台INVALID_PARAMETER, 0.1实弹抓获)
-        qr_pay_mode: '2', // 收银台前置二维码模式(扫码优先), 电脑网站支付产品自带能力
+        // 1209 去掉 qr_pay_mode=2(收银台前置二维码=PC场景形态): 手机扫码打开时先出无意义二维码落地页还要再点一下; 去掉后直达付款页
       },
       notifyUrl: order.notifyUrl,
     })
