@@ -4959,6 +4959,12 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
         description: `jamony ${p.name}(${PERIOD_LABEL[period] || period})`,
         notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/${channel}`,
       })
+      // 1209 支付宝短链收口: page.pay 长URL直接当二维码内容=密到无法扫(实弹抓获);
+      // 长URL入库, 二维码内容=/pay/<orderId> 短链(扫码302直达收银台); 前端按qr统一渲染零改动
+      if (pay.type === 'url') {
+        await pool.query('UPDATE orders SET pay_url = $2 WHERE id = $1', [id, pay.content])
+        return res.json({ ok: true, orderId: id, payType: 'qr', payContent: `${PUBLIC_API_BASE}/pay/${id}` })
+      }
       res.json({ ok: true, orderId: id, payType: pay.type, payContent: pay.content })
     } catch (e) {
       console.error(`[billing] 渠道下单失败 order=${id}:`, e.message)
@@ -4968,6 +4974,19 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Create billing order error:', err)
     res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
+
+// 支付短链(公开, 不requireAuth——手机浏览器无登录态; nginx /pay/ 直通 api 绕开 web 层 UA 边墙):
+// pending 单 → 302 渠道支付URL(支付宝收银台); 已付/不存在 → 官网
+app.get('/pay/:orderId', async (req, res) => {
+  try {
+    const r = await pool.query('SELECT pay_url, status FROM orders WHERE id = $1::bigint', [String(req.params.orderId)])
+    const row = r.rows[0]
+    if (row && row.pay_url && row.status === 'pending') return res.redirect(302, row.pay_url)
+    res.redirect(302, 'https://jamonyapp.com/')
+  } catch (e) {
+    res.redirect(302, 'https://jamonyapp.com/')
   }
 })
 
