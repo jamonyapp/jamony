@@ -5002,7 +5002,7 @@ app.post('/api/billing/callback/alipay', async (req, res) => {
 })
 
 // 微信支付回调(v3): 原文验签+AES-GCM 解密 → 落账 → JSON SUCCESS(4xx/5xx=微信按频率重试)
-app.post('/api/billing/callback/wechat', async (req, res) => {
+app.post('/api/billing/callback/wechat_pay', async (req, res) => {
   try {
     const pv = PAYMENT_PROVIDERS.wechat_pay
     if (!pv) return res.status(404).json({ code: 'FAIL', message: '渠道未启用' })
