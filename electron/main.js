@@ -587,6 +587,14 @@ function createWindow() {
     },
   })
 
+  // jamony 1209: 渲染进程 window.open 一律转系统浏览器（拒开 Electron 裸子窗）。
+  // 缘由: 支付宝 page.pay 收银台链接 window.open 会开 Electron 裸窗=白屏（支付宝网关拒裸 WebView, 0.1 实弹抓获）;
+  // 一切外链（支付收银台/将来网页跳转）的正字标=系统浏览器, 与帮助菜单 openExternal 同源。
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
   // jamony 10-02: 干掉原生菜单栏（欢哥拍板：Win 整行移除）。
   // macOS: 系统菜单栏不可移（前台应用必有），瘦身+中文化：jamony+编辑+帮助
   // （编辑核心必须留——Mac 的 Cmd+C/V 等快捷键靠 Edit role 菜单存在，删了输入框没法复制粘贴；

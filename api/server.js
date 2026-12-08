@@ -4959,12 +4959,9 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
         description: `jamony ${p.name}(${PERIOD_LABEL[period] || period})`,
         notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/${channel}`,
       })
-      // 1209 支付宝短链收口: page.pay 长URL直接当二维码内容=密到无法扫(实弹抓获);
-      // 长URL入库, 二维码内容=/pay/<orderId> 短链(扫码302直达收银台); 前端按qr统一渲染零改动
-      if (pay.type === 'url') {
-        await pool.query('UPDATE orders SET pay_url = $2 WHERE id = $1', [id, pay.content])
-        return res.json({ ok: true, orderId: id, payType: 'qr', payContent: `${PUBLIC_API_BASE}/pay/${id}` })
-      }
+      // 1209 终稿(欢哥拍板): 支付宝=PC系统浏览器收银台(url 形态, 壳 3.2.19 setWindowOpenHandler→openExternal 接管 window.open);
+      // 长URL顺带入库 pay_url(短链路由 /pay/ 保留, 将来手机场景备用)
+      if (pay.type === 'url') await pool.query('UPDATE orders SET pay_url = $2 WHERE id = $1', [id, pay.content])
       res.json({ ok: true, orderId: id, payType: pay.type, payContent: pay.content })
     } catch (e) {
       console.error(`[billing] 渠道下单失败 order=${id}:`, e.message)

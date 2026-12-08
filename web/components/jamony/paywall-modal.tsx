@@ -88,10 +88,14 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
       const d = await res.json()
       if (!d.ok) { setError(d.msg || "下单失败"); setBusy(false); return }
       setStep("pay")
-      // 1209 双通道统一二维码形态: 微信=Native code_url/支付宝=page.pay链接, 都在弹窗内出码手机扫
-      // (根治壳内 window.open 白屏——Electron裸窗打不开支付宝网关; PC 端全程不离开 jamony, 欢哥批)
-      setQrDataUrl(await QRCode.toDataURL(d.payContent, { width: 200, margin: 1, color: { dark: "#000000", light: "#FFFFFF" } }))
-      setPayMsg(channel === "alipay" ? "请使用支付宝扫一扫完成支付" : "请使用微信扫一扫完成支付")
+      // 1209 终稿(欢哥拍板): 微信=弹窗二维码(Native code_url); 支付宝=开系统浏览器收银台(url, 壳3.2.19 setWindowOpenHandler接管window.open)
+      if (d.payType === "url") {
+        window.open(d.payContent, "_blank")
+        setPayMsg("已打开支付宝收银台，请在其中完成支付")
+      } else {
+        setQrDataUrl(await QRCode.toDataURL(d.payContent, { width: 200, margin: 1, color: { dark: "#000000", light: "#FFFFFF" } }))
+        setPayMsg("请使用微信扫一扫完成支付")
+      }
       // 轮询订单态(3s×100≈5min)
       stopPoll()
       pollRef.current = setInterval(async () => {
