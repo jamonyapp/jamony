@@ -82,7 +82,8 @@ class WechatPayProvider {
     const { ciphertext, nonce: resNonce, associated_data: resAd } = envelope.resource || {}
     const ct = Buffer.from(ciphertext, 'base64')
     const tag = ct.subarray(ct.length - 16)
-    const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(this.apiV3Key, 'utf8'), Buffer.from(resNonce), Buffer.from(resAd || ''))
+    const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(this.apiV3Key, 'utf8'), Buffer.from(resNonce))
+    if (resAd) decipher.setAAD(Buffer.from(resAd)) // ⭐AAD走setAAD(createDecipheriv第四参是options非AAD, 1209实弹四枪抓获; 微信回调associated_data="transaction")
     decipher.setAuthTag(tag) // ⭐GCM必须显式setAuthTag再final(场3误写成final(tag), 1209实弹三枪抓获)
     const plain = Buffer.concat([decipher.update(ct.subarray(0, ct.length - 16)), decipher.final()])
     const p = JSON.parse(plain.toString('utf8'))
