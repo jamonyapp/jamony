@@ -47,7 +47,7 @@ const pool = new Pool({
 
 app.use(cors({ origin: true, credentials: true }))
 // 1208 付费·场3: verify 保留请求原文(rawBody)——微信支付 v3 回调验签必须对原始字节串, json 解析后不可复原
-app.use(express.json({ verify: (req, buf) => { req.rawBody = buf } }))
+app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf } })) // ⭐verify四参签名(req,res,buf,encoding), 1208写成(req,buf)→rawBody收到res对象→微信回调验签全挂([object Object]判例)
 // 支付宝异步通知=application/x-www-form-urlencoded(回调路由消费; 挂全局不影响其余端点)
 app.use(express.urlencoded({ extended: false }))
 
