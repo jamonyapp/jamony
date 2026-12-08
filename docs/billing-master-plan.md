@@ -219,3 +219,7 @@ CREATE TABLE orders (
 - **api .env 支付键 10 枚**(值永不进仓):`ALIPAY_APP_ID/ALIPAY_PRIVATE_KEY/ALIPAY_PUBLIC_KEY/WX_PAY_APPID/WX_PAY_MCH_ID/WX_PAY_APIV3_KEY/WX_PAY_PRIVATE_KEY/WX_PAY_SERIAL/WX_PAY_PUB_KEY/WX_PAY_PUB_KEY_ID`;pem 类单行存(换行→字面 `\n`,代码 norm 展开);备份 `.env.bak-1208pay`
 - **nginx**:jamony 站(https 块 :103)新增 `location /pay/ { proxy_pass http://127.0.0.1:3001; }`(支付宝支付短链直通 api,绕开 web 层 UA 边墙;手机扫码场景备用);备份 `/root/nginx-bak/jamony.bak-1209pay`
 - **migration**:`order-pay-url-1209.sql`(orders 加 pay_url 列)生产已执行,已在仓
+
+## 12. 落闸前挂账·追加(1209 欢哥补点)
+
+- **付费页主动入口**(❗缺件):现 paywall 仅被动触发(被拦才弹),主动开通/升级无门。位置候选=个人页/用户卡/左栏(欢哥定);promo 期形态=告知页(组件已支持 promo=true),落闸后=直达收银台;与视觉终稿+价格徽章图同批做。
