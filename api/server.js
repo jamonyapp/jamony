@@ -4948,25 +4948,35 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
     const cfg = await getBillingConfig()
     const p = cfg.plans[plan]
     if (!p || !p.listed) return res.status(400).json({ ok: false, msg: '该档位不存在或未开放' })
-    const amount = p.prices && p.prices[period]
+    let amount = p.prices && p.prices[period]
     if (!Number.isInteger(amount) || amount <= 0) return res.status(400).json({ ok: false, msg: '该档位暂未开放购买' })
     const pv = PAYMENT_PROVIDERS[channel]
     if (!pv) return res.status(400).json({ ok: false, msg: '支付渠道无效' })
-    // 1209 关旧下新(欢哥拍板, 弃"pending拒新单"): 换支付方式是用户天然权利;
-    // 旧 pending 单先在渠道侧关单(旧码失效防双付)再 DB 置 closed, 无缝下新单
-    const pend = await pool.query("SELECT id, channel FROM orders WHERE user_id = $1 AND status = 'pending' FOR UPDATE SKIP LOCKED", [req.userId])
+    // 1209 订单模型对齐业界(欢哥拍板): 待付单复用 + 跨通道关旧下新
+    //   同通道+同档位 → 复用现有 pending 单重新发起(渠道侧同一 out_trade_no = 同一笔交易:
+    //     支付宝同单号任意链接同笔任意页可付 / 微信 v3 同参数返回同一 code_url)——反复点不产生多单
+    //   异通道/异档位 → 关旧下新(渠道关单防双付); 15min 超时僵尸清理兜底(另处)
+    const pend = await pool.query("SELECT id, channel, plan, period, amount FROM orders WHERE user_id = $1 AND status = 'pending' FOR UPDATE SKIP LOCKED", [req.userId])
+    const reuse = pend.rows.find((p0) => p0.channel === channel && p0.plan === plan && p0.period === period) || null
     for (const p0 of pend.rows) {
+      if (p0 === reuse) continue
       try {
         const pv0 = PAYMENT_PROVIDERS[p0.channel]
         if (pv0 && pv0.closeOrder) await pv0.closeOrder(p0.id)
       } catch (e) { console.warn(`[billing] 关旧单渠道侧失败 order=${p0.id}:`, e.message) } // 渠道侧已关/已过期不算错, DB 侧照常置 closed
       await pool.query("UPDATE orders SET status='closed' WHERE id=$1 AND status='pending'", [p0.id])
     }
-    const id = nextId()
-    await pool.query(
-      "INSERT INTO orders (id, user_id, plan, period, amount, channel, status) VALUES ($1, $2, $3, $4, $5, $6, 'pending')",
-      [id, req.userId, plan, period, amount, channel]
-    )
+    let id
+    if (reuse) {
+      id = reuse.id // 复用: 不建新单, 同一笔交易重新发起
+      amount = reuse.amount // 金额以订单行为准(渠道侧交易真身), 与配置价漂移时保一致
+    } else {
+      id = nextId()
+      await pool.query(
+        "INSERT INTO orders (id, user_id, plan, period, amount, channel, status) VALUES ($1, $2, $3, $4, $5, $6, 'pending')",
+        [id, req.userId, plan, period, amount, channel]
+      )
+    }
     try {
       const pay = await pv.createPayment({
         id, amount,
