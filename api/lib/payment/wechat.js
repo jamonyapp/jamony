@@ -10,12 +10,14 @@ const GATEWAY = 'https://api.mch.weixin.qq.com'
 class WechatPayProvider {
   constructor(env) {
     this.name = 'wechat_pay'
+    // .env 解析器逐行读, pem 只能单行存(换行→字面 \n): 此处展开回真换行(值已是真换行时零影响)
+    const norm = (v) => (v && v.includes('\\n') ? v.replace(/\\n/g, '\n') : v)
     this.appid = env.WX_PAY_APPID
     this.mchid = env.WX_PAY_MCH_ID
     this.apiV3Key = env.WX_PAY_APIV3_KEY
-    this.privateKey = env.WX_PAY_PRIVATE_KEY
+    this.privateKey = norm(env.WX_PAY_PRIVATE_KEY)
     this.serialNo = env.WX_PAY_SERIAL
-    this.pubKey = env.WX_PAY_PUB_KEY
+    this.pubKey = norm(env.WX_PAY_PUB_KEY)
     this.pubKeyId = env.WX_PAY_PUB_KEY_ID
     const missing = ['WX_PAY_APPID','WX_PAY_MCH_ID','WX_PAY_APIV3_KEY','WX_PAY_PRIVATE_KEY','WX_PAY_SERIAL','WX_PAY_PUB_KEY','WX_PAY_PUB_KEY_ID'].filter((k) => !env[k])
     if (missing.length) throw new Error(`wechat_pay 渠道缺密钥: ${missing.join(',')}`)

@@ -10,10 +10,12 @@ class AlipayProvider {
     this.name = 'alipay'
     const missing = ['ALIPAY_APP_ID', 'ALIPAY_PRIVATE_KEY', 'ALIPAY_PUBLIC_KEY'].filter((k) => !env[k])
     if (missing.length) throw new Error(`alipay 渠道缺密钥: ${missing.join(',')}`)
+    // .env 解析器逐行读, pem 只能单行存(换行→字面 \n): 此处展开回真换行(不赌 SDK 内部兼容, 与 wechat 侧对称)
+    const norm = (v) => (v && v.includes('\\n') ? v.replace(/\\n/g, '\n') : v)
     this.sdk = new AlipaySdk({
       appId: env.ALIPAY_APP_ID,
-      privateKey: env.ALIPAY_PRIVATE_KEY,
-      alipayPublicKey: env.ALIPAY_PUBLIC_KEY,
+      privateKey: norm(env.ALIPAY_PRIVATE_KEY),
+      alipayPublicKey: norm(env.ALIPAY_PUBLIC_KEY),
     })
   }
 
