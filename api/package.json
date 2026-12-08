@@ -6,6 +6,7 @@
     "@alicloud/ocr-api20210707": "3.1.3",
     "@alicloud/openapi-client": "0.4.15",
     "@coderline/alphatab": "^1.8.4",
+    "alipay-sdk": "^4.14.0",
     "cors": "^2.8.6",
     "express": "^5.2.1",
     "ip2region": "2.3.0",

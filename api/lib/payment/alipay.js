@@ -1,0 +1,63 @@
+// 1208 付费·场3: 支付宝渠道实现(官方 alipay-sdk@4)
+// 产品=电脑网站支付(page.pay, 1115 签约); 形态=pageExecute GET → 支付链接, 壳开系统浏览器直达收银台
+// (收银台首屏=大二维码+账密付; 纯内嵌码需「当面付」产品未签约且线上用属场景不匹配有风控风险——1112 调研定稿)
+// 密钥: ALIPAY_APP_ID(2021007120635445)/ALIPAY_PRIVATE_KEY(应用私钥, RSA2 公钥模式)/ALIPAY_PUBLIC_KEY(支付宝公钥)
+// ⚠️ 开放平台 IP 白名单=仅生产 123.57.33.130(1115 已配): 本地直连生产网关会被拒, 本地链路走 mock 渠道
+const { AlipaySdk } = require('alipay-sdk')
+
+class AlipayProvider {
+  constructor(env) {
+    this.name = 'alipay'
+    const missing = ['ALIPAY_APP_ID', 'ALIPAY_PRIVATE_KEY', 'ALIPAY_PUBLIC_KEY'].filter((k) => !env[k])
+    if (missing.length) throw new Error(`alipay 渠道缺密钥: ${missing.join(',')}`)
+    this.sdk = new AlipaySdk({
+      appId: env.ALIPAY_APP_ID,
+      privateKey: env.ALIPAY_PRIVATE_KEY,
+      alipayPublicKey: env.ALIPAY_PUBLIC_KEY,
+    })
+  }
+
+  // 电脑网站支付: GET 链接(含签名), 用户浏览器打开=支付宝收银台
+  async createPayment(order) {
+    const url = this.sdk.pageExecute('alipay.trade.page.pay', 'GET', {
+      bizContent: {
+        out_trade_no: String(order.id),
+        total_amount: (order.amount / 100).toFixed(2), // 分→元(两位)
+        subject: order.description,
+        qr_pay_mode: '2', // 收银台前置二维码模式(扫码优先), 电脑网站支付产品自带能力
+      },
+      notifyUrl: order.notifyUrl,
+    })
+    return { type: 'url', content: url }
+  }
+
+  // 异步通知(form-encoded): 验签 + trade_status
+  // postData=express urlencoded 解析后的对象(验签需原始键值)
+  verifyCallback(postData) {
+    if (!this.sdk.checkNotifySignV2(postData)) throw new Error('alipay 回调验签失败')
+    return {
+      outTradeNo: postData.out_trade_no,
+      tradeNo: postData.trade_no || null,
+      paid: postData.trade_status === 'TRADE_SUCCESS' || postData.trade_status === 'TRADE_FINISHED',
+      payerTotal: postData.total_amount ? Math.round(parseFloat(postData.total_amount) * 100) : null,
+      raw: postData,
+    }
+  }
+
+  // 主动查单(掉单补偿用)
+  async queryOrder(outTradeNo) {
+    const r = await this.sdk.exec('alipay.trade.query', { bizContent: { out_trade_no: String(outTradeNo) } })
+    const st = r.tradeStatus || r.trade_status
+    return {
+      paid: st === 'TRADE_SUCCESS' || st === 'TRADE_FINISHED',
+      closed: st === 'TRADE_CLOSED',
+      tradeState: st,
+      tradeNo: r.tradeNo || r.trade_no || null,
+    }
+  }
+
+  // 支付宝回调应答: 纯文本 "success"(否则支付宝按频率重发最长 24h)
+  static successText() { return 'success' }
+}
+
+module.exports = { AlipayProvider }

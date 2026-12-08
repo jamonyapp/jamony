@@ -46,7 +46,10 @@ const pool = new Pool({
 })
 
 app.use(cors({ origin: true, credentials: true }))
-app.use(express.json())
+// 1208 付费·场3: verify 保留请求原文(rawBody)——微信支付 v3 回调验签必须对原始字节串, json 解析后不可复原
+app.use(express.json({ verify: (req, buf) => { req.rawBody = buf } }))
+// 支付宝异步通知=application/x-www-form-urlencoded(回调路由消费; 挂全局不影响其余端点)
+app.use(express.urlencoded({ extended: false }))
 
 /* multer — 发表作品文件上传 */
 const worksDir = '/var/jamony/works'
@@ -851,6 +854,84 @@ async function checkEntitlement(userId, action) {
   if (PLAN_ALLOWED_ACTIONS[plan] && PLAN_ALLOWED_ACTIONS[plan].has(action)) return { ok: true, plan }
   return { ok: false, plan, code: 'PLAN_REQUIRED', msg: '升级付费用户，解锁更多jamony体验。' }
 }
+
+// ========== 1208 付费·场3 支付层(总纲领§5; 渠道抽象见 lib/payment/) ==========
+// 五铁律之「支付解耦」: 本区块只管订单与落账, 不做权益判定; 「物理兜底」乐手票闸在 join/建房端点已装
+const { buildProviders } = require('./lib/payment')
+const PAYMENT_PROVIDERS = buildProviders(process.env)
+const PUBLIC_API_BASE = (process.env.PUBLIC_API_BASE || 'https://app.jamonyapp.com').replace(/\/$/, '')
+const PERIOD_DAYS = { monthly: 30, yearly: 365 }
+const PERIOD_LABEL = { monthly: '月度', yearly: '年度' }
+
+// 落账唯一真身(回调/掉单补偿/mock-pay 三路共用): 幂等+金额校验+订单 paid+订阅 upsert
+// 订阅语义(1208 欢哥拍板): 同 plan 续费=period_end 顺延; 过期/无行=新行; 跨 plan(VIP→SVIP 升级)=新行(升级差价模型挂账拨闸前)
+async function settleOrder(orderId, fact) {
+  const order = (await pool.query('SELECT * FROM orders WHERE id = $1', [orderId])).rows[0]
+  if (!order) return { done: false, reason: 'order-not-found' }
+  if (order.status !== 'pending') return { done: false, reason: `already-${order.status}` } // 幂等: 重复回调直接消化
+  if (fact.paid && fact.payerTotal != null && fact.payerTotal !== order.amount) {
+    console.error(`[billing] 金额不符拒落账: order=${orderId} 应收=${order.amount} 实收=${fact.payerTotal}`)
+    return { done: false, reason: 'amount-mismatch' }
+  }
+  if (!fact.paid) {
+    if (fact.closed) await pool.query("UPDATE orders SET status='closed' WHERE id=$1", [orderId])
+    return { done: false, reason: fact.closed ? 'closed' : 'not-paid' }
+  }
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const upd = await client.query(
+      "UPDATE orders SET status='paid', trade_no=$2, paid_at=NOW() WHERE id=$1 AND status='pending' RETURNING user_id, plan, period",
+      [orderId, fact.tradeNo]
+    )
+    if (upd.rows.length === 0) { await client.query('ROLLBACK'); return { done: false, reason: 'race-lost' } }
+    const { user_id, plan, period } = upd.rows[0]
+    const days = PERIOD_DAYS[period] || 30
+    // 同 plan 有效订阅=顺延; 否则新行(source=purchase, order_id 关联)
+    const ext = await client.query(
+      "UPDATE user_subscriptions SET period_end = period_end + ($3 || ' days')::interval WHERE user_id=$1 AND plan=$2 AND status='active' AND period_end > NOW() RETURNING id",
+      [user_id, plan, String(days)]
+    )
+    if (ext.rows.length === 0) {
+      await client.query(
+        `INSERT INTO user_subscriptions (id, user_id, plan, status, period_start, period_end, auto_renew, source, order_id)
+         VALUES ($1, $2, $3, 'active', NOW(), NOW() + ($4 || ' days')::interval, false, 'purchase', $5)`,
+        [nextId(), user_id, plan, String(days), orderId]
+      )
+    }
+    await client.query('COMMIT')
+    // 付费=即时生效: 清该用户 60s 缓存(封号 60s 语义不适用于「用户在场等结果」的付费场景, 下一请求即携新档)
+    // ⚠️ node-pg 回传 user_id=string 而 requireAuth 的 req.userId=number, 两种键型都要删(雪花 bigint 判例)
+    restrictionCache.delete(String(user_id))
+    restrictionCache.delete(Number(user_id))
+    console.log(`[billing] 订单落账: order=${orderId} user=${user_id} plan=${plan} ${period} 顺延=${ext.rows.length > 0}`)
+    return { done: true }
+  } catch (e) {
+    await client.query('ROLLBACK')
+    throw e
+  } finally {
+    client.release()
+  }
+}
+
+// 掉单补偿(剧本 D 主角): 5min 扫 pending>5min → 主动查单按实情落账; 单实例 api 下安全
+setInterval(async () => {
+  try {
+    const r = await pool.query("SELECT id, channel FROM orders WHERE status='pending' AND created_at < NOW() - interval '5 minutes' LIMIT 20")
+    for (const row of r.rows) {
+      const pv = PAYMENT_PROVIDERS[row.channel]
+      if (!pv) continue
+      try {
+        const fact = await pv.queryOrder(row.id)
+        await settleOrder(row.id, fact)
+      } catch (e) {
+        console.error(`[billing] 掉单补偿查单失败 order=${row.id}:`, e.message)
+      }
+    }
+  } catch (e) {
+    console.error('[billing] 掉单补偿扫描异常:', e.message)
+  }
+}, 5 * 60 * 1000)
 
 // 降级落地+三轮累犯自动封号(1024 自动化闭环: 人工demote与二进宫自动降级共用同一条通道, 第三次落地自动封号)
 async function applyDemoteEscalation(userId, days, cfg, actor, isAuto) {
@@ -4836,6 +4917,125 @@ app.get('/api/works/:id/download', requireAuth, async (req, res) => {
     res.status(500).json({ ok: false, msg: '服务器错误' })
   }
 })
+
+// ========== 1208 付费·场3 订单端点(总纲领§5; 渠道=alipay/wechat_pay/mock) ==========
+
+// 会员档位配置下发(公开无鉴权: 付费页渲染用; prices 空=未定价只显「限时免费」, 已拍板不显占位价)
+app.get('/api/billing/plans', async (req, res) => {
+  const cfg = await getBillingConfig()
+  res.json({
+    ok: true,
+    promo: !cfg.enabled,
+    promoBanner: cfg.promoBanner,
+    plans: Object.fromEntries(Object.entries(cfg.plans)
+      .filter(([, p]) => p.listed)
+      .map(([key, p]) => [key, { name: p.name, prices: p.prices }])),
+    channels: Object.keys(PAYMENT_PROVIDERS), // 可用支付渠道(本地 mock / 生产 微信+支付宝)
+  })
+})
+
+// 下单(requireAuth): 校验 listed+价格存在 → pending 订单 → 渠道下单 → 二维码内容/支付链接
+app.post('/api/billing/orders', requireAuth, async (req, res) => {
+  try {
+    const { plan, period, channel } = req.body || {}
+    const cfg = await getBillingConfig()
+    const p = cfg.plans[plan]
+    if (!p || !p.listed) return res.status(400).json({ ok: false, msg: '该档位不存在或未开放' })
+    const amount = p.prices && p.prices[period]
+    if (!Number.isInteger(amount) || amount <= 0) return res.status(400).json({ ok: false, msg: '该档位暂未开放购买' })
+    const pv = PAYMENT_PROVIDERS[channel]
+    if (!pv) return res.status(400).json({ ok: false, msg: '支付渠道无效' })
+    // 防重复支付: 同用户有 pending 未付订单 → 拒新单(1208 欢哥拍板)
+    const pend = await pool.query("SELECT id FROM orders WHERE user_id = $1 AND status = 'pending' LIMIT 1", [req.userId])
+    if (pend.rows.length > 0) return res.status(400).json({ ok: false, msg: '您有一笔待支付订单，请先完成支付或稍后再试' })
+    const id = nextId()
+    await pool.query(
+      "INSERT INTO orders (id, user_id, plan, period, amount, channel, status) VALUES ($1, $2, $3, $4, $5, $6, 'pending')",
+      [id, req.userId, plan, period, amount, channel]
+    )
+    try {
+      const pay = await pv.createPayment({
+        id, amount,
+        description: `jamony ${p.name}(${PERIOD_LABEL[period] || period})`,
+        notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/${channel}`,
+      })
+      res.json({ ok: true, orderId: id, payType: pay.type, payContent: pay.content })
+    } catch (e) {
+      console.error(`[billing] 渠道下单失败 order=${id}:`, e.message)
+      await pool.query("UPDATE orders SET status='closed' WHERE id=$1", [id])
+      res.status(502).json({ ok: false, msg: '支付渠道暂时不可用，请稍后再试' })
+    }
+  } catch (err) {
+    console.error('Create billing order error:', err)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
+
+// 订单轮询(requireAuth+本人): 前端 3s 一查, paid 后附带最新 plan
+app.get('/api/billing/orders/:id', requireAuth, async (req, res) => {
+  try {
+    const r = await pool.query('SELECT id, user_id, plan, period, amount, channel, status, paid_at FROM orders WHERE id = $1', [String(req.params.id)])
+    const o = r.rows[0]
+    if (!o || String(o.user_id) !== String(req.userId)) return res.status(404).json({ ok: false, msg: '订单不存在' })
+    const body = { ok: true, order: { id: String(o.id), plan: o.plan, period: o.period, amount: o.amount, channel: o.channel, status: o.status } }
+    if (o.status === 'paid') body.plan = await getActivePlan(req.userId)
+    res.json(body)
+  } catch (err) {
+    console.error('Query billing order error:', err)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
+
+// 支付宝异步通知(公网回调, 验签即鉴权): form-encoded → 验签+金额 → 落账 → 文本 success(否则重发最长24h)
+app.post('/api/billing/callback/alipay', async (req, res) => {
+  try {
+    const pv = PAYMENT_PROVIDERS.alipay
+    if (!pv) return res.status(404).send('fail')
+    const fact = pv.verifyCallback(req.body || {})
+    const r = await settleOrder(fact.outTradeNo, fact)
+    console.log(`[billing] alipay 回调 order=${fact.outTradeNo} result=${JSON.stringify(r)}`)
+    res.send(fact.paid && (r.done || r.reason?.startsWith('already')) ? 'success' : 'fail')
+  } catch (e) {
+    console.error('[billing] alipay 回调异常:', e.message)
+    res.send('fail') // 验签失败等: 回 fail 让支付宝重试(重试仍失败=掉单, 补偿任务兜底)
+  }
+})
+
+// 微信支付回调(v3): 原文验签+AES-GCM 解密 → 落账 → JSON SUCCESS(4xx/5xx=微信按频率重试)
+app.post('/api/billing/callback/wechat', async (req, res) => {
+  try {
+    const pv = PAYMENT_PROVIDERS.wechat_pay
+    if (!pv) return res.status(404).json({ code: 'FAIL', message: '渠道未启用' })
+    const fact = pv.verifyCallback(req.headers, req.rawBody ? req.rawBody.toString('utf8') : '')
+    const r = await settleOrder(fact.outTradeNo, fact)
+    console.log(`[billing] wechat 回调 order=${fact.outTradeNo} result=${JSON.stringify(r)}`)
+    if (fact.paid && (r.done || String(r.reason || '').startsWith('already'))) return res.json({ code: 'SUCCESS', message: 'OK' })
+    res.status(500).json({ code: 'FAIL', message: String(r.reason || '处理失败') })
+  } catch (e) {
+    console.error('[billing] wechat 回调异常:', e.message)
+    res.status(401).json({ code: 'FAIL', message: '验签失败' })
+  }
+})
+
+// mock 支付(仅本地/测试: PAYMENT_ALLOW_MOCK=1 守卫; 生产 .env 不设=路由不存在)
+if (process.env.PAYMENT_ALLOW_MOCK === '1') {
+  app.post('/api/billing/mock-pay/:orderId', requireAuth, async (req, res) => {
+    try {
+      let oid = req.params.orderId
+      if (oid === 'latest') {
+        // UI 手验捷径: 支付本人最新 pending 订单(console 一行触发, 免去查 orderId)
+        const r0 = await pool.query("SELECT id FROM orders WHERE user_id=$1 AND status='pending' ORDER BY id DESC LIMIT 1", [req.userId])
+        if (r0.rows.length === 0) return res.json({ ok: false, reason: 'no-pending-order' })
+        oid = r0.rows[0].id
+      }
+      const r = await settleOrder(oid, { paid: true, payerTotal: null, tradeNo: `mock-${Date.now()}` })
+      res.json({ ok: r.done, reason: r.reason, orderId: String(oid) })
+    } catch (e) {
+      console.error('[billing] mock-pay 异常:', e.message)
+      res.status(500).json({ ok: false, msg: '服务器错误' })
+    }
+  })
+}
 
 // ========== 点赞/取消点赞 ==========
 app.post('/api/works/:id/like', requireAuth, async (req, res) => {
