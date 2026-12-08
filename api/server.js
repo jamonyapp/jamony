@@ -4956,8 +4956,9 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
     //   同通道+同档位 → 复用现有 pending 单重新发起(渠道侧同一 out_trade_no = 同一笔交易:
     //     支付宝同单号任意链接同笔任意页可付 / 微信 v3 同参数返回同一 code_url)——反复点不产生多单
     //   异通道/异档位 → 关旧下新(渠道关单防双付); 15min 超时僵尸清理兜底(另处)
-    const pend = await pool.query("SELECT id, channel, plan, period, amount FROM orders WHERE user_id = $1 AND status = 'pending' FOR UPDATE SKIP LOCKED", [req.userId])
-    const reuse = pend.rows.find((p0) => p0.channel === channel && p0.plan === plan && p0.period === period) || null
+    const pend = await pool.query("SELECT id, channel, plan, period, amount, (EXTRACT(EPOCH FROM (NOW() - created_at)) < 12*60) AS fresh FROM orders WHERE user_id = $1 AND status = 'pending' FOR UPDATE SKIP LOCKED", [req.userId])
+    // 复用条件: 同通道+同档位+临期12分钟内(余命<3min不复用→关旧下新, 给用户完整15分钟窗口; 1209僵尸清理撞复用单的体验补丁)
+    const reuse = pend.rows.find((p0) => p0.channel === channel && p0.plan === plan && p0.period === period && p0.fresh) || null
     for (const p0 of pend.rows) {
       if (p0 === reuse) continue
       try {
