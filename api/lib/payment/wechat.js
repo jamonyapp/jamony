@@ -83,7 +83,8 @@ class WechatPayProvider {
     const ct = Buffer.from(ciphertext, 'base64')
     const tag = ct.subarray(ct.length - 16)
     const decipher = crypto.createDecipheriv('aes-256-gcm', Buffer.from(this.apiV3Key, 'utf8'), Buffer.from(resNonce), Buffer.from(resAd || ''))
-    const plain = Buffer.concat([decipher.update(ct.subarray(0, ct.length - 16)), decipher.final(tag)])
+    decipher.setAuthTag(tag) // ⭐GCM必须显式setAuthTag再final(场3误写成final(tag), 1209实弹三枪抓获)
+    const plain = Buffer.concat([decipher.update(ct.subarray(0, ct.length - 16)), decipher.final()])
     const p = JSON.parse(plain.toString('utf8'))
     return {
       outTradeNo: p.out_trade_no,
