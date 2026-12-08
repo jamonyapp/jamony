@@ -5013,6 +5013,8 @@ app.post('/api/billing/callback/wechat_pay', async (req, res) => {
     res.status(500).json({ code: 'FAIL', message: String(r.reason || '处理失败') })
   } catch (e) {
     console.error('[billing] wechat 回调异常:', e.message)
+    // ⚠️1208临时诊断码(回调验签失败定位, 根因闭环后撤): dump到达的header键+签名头形态+rawBody
+    console.error('[billing-cb-dump]', JSON.stringify({ headerKeys: Object.keys(req.headers).join('|'), wt: req.headers['wechatpay-timestamp'] || null, wnLen: req.headers['wechatpay-nonce'] ? req.headers['wechatpay-nonce'].length : 0, wsLen: req.headers['wechatpay-signature'] ? req.headers['wechatpay-signature'].length : 0, serial: req.headers['wechatpay-serial'] || null, rawLen: req.rawBody ? req.rawBody.length : -1, bodyHead: req.rawBody ? String(req.rawBody).slice(0, 100) : '' }))
     res.status(401).json({ code: 'FAIL', message: '验签失败' })
   }
 })
