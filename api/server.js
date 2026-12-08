@@ -4941,6 +4941,25 @@ app.get('/api/billing/plans', async (req, res) => {
   })
 })
 
+// 1209 卡口前移(欢哥令): 公告额度预查——入口点击时判「本月额度是否用尽」, 免得用户写完全文被拦(白劳动)
+// 口径与场2判定逐字一致(账本化自然月, 防两处漂移); 会员无限额
+app.get('/api/billing/notice-quota', requireAuth, async (req, res) => {
+  try {
+    const ent = await checkEntitlement(req.userId, 'notice_unlimited')
+    if (ent.ok) return res.json({ ok: true, used: 0, limit: -1, exhausted: false })
+    const cfg = await getBillingConfig()
+    const cnt = await pool.query(
+      "SELECT COUNT(*)::int AS c FROM notices WHERE user_id=$1 AND created_at >= date_trunc('month', NOW())",
+      [req.userId]
+    )
+    const limit = cfg.freeLimits.noticePerMonth
+    res.json({ ok: true, used: cnt.rows[0].c, limit, exhausted: cnt.rows[0].c >= limit })
+  } catch (e) {
+    console.error('notice-quota error:', e.message)
+    res.status(500).json({ ok: false })
+  }
+})
+
 // 下单(requireAuth): 校验 listed+价格存在 → pending 订单 → 渠道下单 → 二维码内容/支付链接
 app.post('/api/billing/orders', requireAuth, async (req, res) => {
   try {

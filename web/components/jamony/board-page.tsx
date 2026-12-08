@@ -14,6 +14,8 @@ import {
 } from "@/lib/jamony-data"
 import { mapNotice } from "@/lib/notice-mappers"
 import { PublishNoticeModal } from "@/components/jamony/publish-notice-modal"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
+import { useBillingGate } from "@/hooks/use-billing-gate"
 import { useAuth } from "@/lib/auth-context"
 import { Avatar } from "@/components/jamony/avatar"
 import { useJamonyDialog } from "@/components/jamony/dialog"
@@ -47,6 +49,19 @@ export function BoardPage() {
   const [styleFilter, setStyleFilter] = useState<string>("all")
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [publishOpen, setPublishOpen] = useState(false)
+  // 1209 卡口前移(欢哥令): 公告入口点击时判额度(免得写完全文被拦)
+  const { shouldGate } = useBillingGate()
+  const [paywallOpen, setPaywallOpen] = useState(false)
+  const gateOrOpenNotice = () => requireAuth(async () => {
+    if (shouldGate) {
+      try {
+        const r = await fetch("/api/billing/notice-quota")
+        const d = await r.json()
+        if (d.ok && d.exhausted) { setPaywallOpen(true); return }
+      } catch { /* 预查失败不拦, 服务端兜底 */ }
+    }
+    setPublishOpen(true)
+  })
   const [detail, setDetail] = useState<Notice | null>(null)
   const [editingNotice, setEditingNotice] = useState<Notice | null>(null)
 
@@ -171,7 +186,7 @@ export function BoardPage() {
               />
             </div>
             <button
-              onClick={() => requireAuth(() => setPublishOpen(true))}
+              onClick={gateOrOpenNotice}
               className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
               style={{ background: "linear-gradient(90deg, #9933FF, #FF33AA)" }}
             >
@@ -249,6 +264,7 @@ export function BoardPage() {
         onPublished={handlePublished}
         initialNotice={editingNotice}
       />
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} reason="本月免费公告额度(1条)已用完。" />
 
       <NoticeDetailModal notice={detail} onClose={() => setDetail(null)} onEdit={handleEdit} onDelete={handleDelete} />
     </div>

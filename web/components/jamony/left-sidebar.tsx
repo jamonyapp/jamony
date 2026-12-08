@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react"
 import { useRealtime } from "@/hooks/useRealtime"
 import { CreateRoomModal } from "@/components/create-room-modal"
 import { PublishNoticeModal } from "@/components/jamony/publish-notice-modal"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
+import { useBillingGate } from "@/hooks/use-billing-gate"
 import type { Notice } from "@/lib/jamony-data"
 import { useAuth } from "@/lib/auth-context"
 
@@ -23,6 +25,25 @@ export function LeftSidebar() {
   const [createRoomOpen, setCreateRoomOpen] = useState(false)
   const [publishOpen, setPublishOpen] = useState(false)
   const { loggedIn, setShowLoginModal } = useAuth()
+  // 1209 卡口前移(欢哥令): 意图起点拦——建房(身份类)/公告(额度类), 不让用户白劳动后403
+  const { shouldGate } = useBillingGate()
+  const [paywallOpen, setPaywallOpen] = useState(false)
+  const [paywallReason, setPaywallReason] = useState("")
+  const gateOrOpenRoom = () => requireAuth(() => {
+    if (shouldGate) { setPaywallReason(""); setPaywallOpen(true); return }
+    setCreateRoomOpen(true)
+  })
+  const gateOrOpenNotice = () => requireAuth(async () => {
+    // 额度类: 免费用户每月1条能发, 只拦"已用尽"(预查口径与服务端一致); 会员/有额度=正常写
+    if (shouldGate) {
+      try {
+        const r = await fetch("/api/billing/notice-quota")
+        const d = await r.json()
+        if (d.ok && d.exhausted) { setPaywallReason("本月免费公告额度(1条)已用完。"); setPaywallOpen(true); return }
+      } catch { /* 预查失败不拦, 服务端兜底 */ }
+    }
+    setPublishOpen(true)
+  })
   // 官方动态 — 后台配置中心可改（site_config）；初始=旧文案兜底，失败保旧文案。
   // 1030 实时化：后台发布 → admin 中继 api 广播 board-changed → 这里秒级刷新；
   // 仍不轮询（10-22 拍板不变），事件化后「下次进入后更新」升级为「当场更新」
@@ -66,7 +87,7 @@ export function LeftSidebar() {
         <button
           className="flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold text-white transition-transform active:scale-[0.97]"
           style={{ background: "linear-gradient(90deg, #9933FF, #FF33AA)" }}
-          onClick={() => requireAuth(() => setCreateRoomOpen(true))}
+          onClick={gateOrOpenRoom}
         >
           <Plus className="h-4 w-4" />
           创建房间
@@ -74,7 +95,7 @@ export function LeftSidebar() {
         <button
           className="flex items-center justify-center gap-2 rounded-[10px] py-2.5 text-[14px] font-bold text-white transition-transform active:scale-[0.97]"
           style={{ background: "linear-gradient(90deg, #00AAFF, #9933FF)" }}
-          onClick={() => requireAuth(() => setPublishOpen(true))}
+          onClick={gateOrOpenNotice}
         >
           <Plus className="h-4 w-4" />
           发布公告
@@ -149,6 +170,7 @@ export function LeftSidebar() {
       {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
       <CreateRoomModal open={createRoomOpen} onClose={() => setCreateRoomOpen(false)} />
       <PublishNoticeModal open={publishOpen} onClose={() => setPublishOpen(false)} onPublished={() => { setPublishOpen(false); router.push("/board") }} />
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} reason={paywallReason || undefined} />
     </aside>
   )
 }

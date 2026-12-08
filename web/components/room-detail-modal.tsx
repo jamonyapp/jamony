@@ -13,6 +13,7 @@ import { RoomPasswordModal } from "@/components/room-password-modal"
 import { SwitchRoomDialog } from "@/components/switch-room-dialog"
 import { useJamonyDialog } from "@/components/jamony/dialog"
 import { PaywallModal } from "@/components/jamony/paywall-modal"
+import { useBillingGate } from "@/hooks/use-billing-gate"
 import { guardAsio } from "@/lib/asio-gate"
 
 // 10-23 欢哥定稿：遮罩点外关闭须「按下+松开都在遮罩」——click 派发到公共祖先，单判 target 会被拖出松开误关
@@ -68,6 +69,7 @@ export function RoomDetailModal({
   const [pwdRole, setPwdRole] = useState<"musician" | "listener">("musician")
   const [kickedNotice, setKickedNotice] = useState(false) // 被房主移出后重新进入的提示
   const [paywallOpen, setPaywallOpen] = useState(false) // 1208 付费·场2: 选乐手被拦 → 付费页(四场景之一)
+  const { shouldGate } = useBillingGate() // 1209 卡口前移: 选"乐手"瞬间拦(免得填密码/确认后才403)
 
   // 10-06 切换房间：已在他房时加入/建房前确认。switchNext 存确认后要继续的动作
   // （明房=doJoin 走 join API；密码房=finishEnter 直接进——密码验证即已成 membership）
@@ -106,6 +108,8 @@ export function RoomDetailModal({
 
   // 实际加入 + 跳转（直接加入 / 切换房间完成后共用）
   const doJoin = async (role: "musician" | "listener") => {
+    // 1209 卡口前移(欢哥令): 选乐手瞬间拦(意图起点); 听众不拦(免费权益); 三路(直接/密码/切换)唯一入口
+    if (role === "musician" && shouldGate) { setPaywallOpen(true); return }
     // 1201: ASIO 前置闸(仅合奏者——听众不跑 jamsoul 不受影响);直接/密码/切换三路都经此
     if (role === "musician" && !(await guardAsio(dialog))) return
     setJoining(true)
