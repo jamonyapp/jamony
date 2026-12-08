@@ -2874,6 +2874,13 @@ app.post('/api/rooms', requireAuth, async (req, res) => {
       return res.status(400).json({ ok: false, msg: '请填写房间名' })
     }
     if (!(await guardCanPublish(req.userId, res))) return
+    // 1208 付费·场2 A门组补齐(总纲领§4): 建房=乐手位(门0, 1207 欢哥补定「建房即乐手位」)——
+    // 闸开时免费用户建房 → 403 PLAN_REQUIRED, 前端弹付费页(三场景之一);
+    // 闸关(限时免费)checkEntitlement 短路放行, 公测期行为零变化。处罚类闸(guardCanPublish)先判, 权益后判——与 join 端点 demoted 先判同语义
+    {
+      const ent = await checkEntitlement(hostId, 'create_room')
+      if (!ent.ok) return res.status(403).json({ ok: false, code: 'PLAN_REQUIRED', msg: ent.msg })
+    }
     // 1024 B闸(运营闸门, 配置中心可调): 并发活跃房上限——收割者搭档, 防资源耗尽; 满员时引导加入现有房
     const cfg0 = await getModerationConfig()
     const activeRooms = await pool.query("SELECT COUNT(*)::int AS c FROM rooms WHERE status NOT IN ('closed','archived')")
@@ -3603,6 +3610,13 @@ app.post('/api/rooms/:code/switch-role', requireAuth, async (req, res) => {
     // newRole 校验（原版未验证，任意值可入库；join 端点有同款归一化）
     if (newRole !== 'musician' && newRole !== 'listener') {
       return res.status(400).json({ ok: false, msg: '无效身份' })
+    }
+
+    // 1208 付费·场2 A门组补漏(总纲领§4, 风险登记册「API漏门」): 前端房内切身份走 join 两分支(已装判定),
+    // 但本端点活着=直打可绕——同款补门, A 门组端点清单收口(rooms/join/switch-role 三处+票端点 role 闸天然拦)
+    if (newRole === 'musician') {
+      const ent = await checkEntitlement(userId, 'join_as_musician')
+      if (!ent.ok) return res.status(403).json({ ok: false, code: 'PLAN_REQUIRED', msg: ent.msg })
     }
 
     if (newRole === 'musician') {
@@ -5084,6 +5098,22 @@ app.post('/api/notices', requireAuth, async (req, res) => {
     if (String(title).trim().length > 20) return res.status(400).json({ ok: false, msg: '公告标题最多 20 字' })
     if (String(body).trim().length > 400) return res.status(400).json({ ok: false, msg: '公告正文最多 400 字' })
     if (!(await guardCanPublish(req.userId, res))) return
+    // 1208 付费·场2 B门(总纲领§4): 免费月额度。处罚类闸(guardCanPublish 拦 restricted/demoted/banned)先判=
+    // 信誉门槛由此兑现无需另设卡; VIP/SVIP 走 notice_unlimited 不限; 闸关 checkEntitlement 短路放行=公测期零变化。
+    // 月计数=账本化(sms_codes 同款): created_at 自然月、线上线下合并、软删/过期/下架全算——防「发1删1再发」绕额度
+    {
+      const ent = await checkEntitlement(req.userId, 'notice_unlimited')
+      if (!ent.ok) {
+        const cfgB = await getBillingConfig()
+        const cnt = await pool.query(
+          "SELECT COUNT(*)::int AS c FROM notices WHERE user_id=$1 AND created_at >= date_trunc('month', NOW())",
+          [req.userId]
+        )
+        if (cnt.rows[0].c >= cfgB.freeLimits.noticePerMonth) {
+          return res.status(403).json({ ok: false, code: 'PLAN_REQUIRED', msg: '本月免费公告额度(1条)已用完，请升级付费会员。' })
+        }
+      }
+    }
     const noticeText = [String(title).trim(), String(body).trim(), city, style].filter(v => typeof v === 'string' && v.trim()).join('\n')
     if (!(await moderatePublishText('notice', null, req.userId, req.nickname, noticeText))) {
       return res.status(400).json({ ok: false, msg: MODERATION_REJECT_MSG })

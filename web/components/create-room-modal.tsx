@@ -11,6 +11,7 @@ import { guardAsio } from "@/lib/asio-gate"
 import { FilterSelect } from "@/components/jamony/filter-select"
 import { SwitchRoomDialog } from "@/components/switch-room-dialog"
 import { useRestrictedDialog } from "@/components/jamony/restricted-dialog"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
 import { PROFICIENCY_ORDER, PROFICIENCY_MAP } from "@/lib/proficiency"
 
 const STYLES = ["摇滚","民谣","爵士","布鲁斯","放克","雷鬼","电子","古典","流行","嘻哈","R&B","国风","金属","ACG","实验"]
@@ -39,6 +40,8 @@ export function CreateRoomModal({
   // 10-06：已在他房又建房 → 切换确认（服务端一人一房会拒，这里先弹窗断旧再建）
   const [switchOpen, setSwitchOpen] = useState(false)
   const [switchBusy, setSwitchBusy] = useState(false)
+  // 1208 付费·场2: 建房被拦(免费+闸开) → 付费页(四场景之一,「建房即乐手位」门0)
+  const [paywallOpen, setPaywallOpen] = useState(false)
 
   if (!open) return null
 
@@ -66,6 +69,8 @@ export function CreateRoomModal({
       if (!data.ok) {
         // 1023 七件套②: 限发 403 → 受限专用 Dialog（文案+申诉入口）
         if (data.code === "RESTRICTED") { setLoading(false); openRestricted(data.msg); return }
+        // 1208 付费·场2: 免费用户+闸开 → 付费页(权益详情+限时免费横幅; 公测期闸关零触发)
+        if (data.code === "PLAN_REQUIRED") { setLoading(false); setPaywallOpen(true); return }
         setError(data.msg || "创建失败"); setLoading(false); return
       }
       setLoading(false)
@@ -224,6 +229,9 @@ export function CreateRoomModal({
         onCancel={() => setSwitchOpen(false)}
         onConfirm={confirmSwitch}
       />
+
+      {/* 1208 付费·场2: 建房被拦付费页(z-400 盖本窗) */}
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} />
     </div>
   )
 }

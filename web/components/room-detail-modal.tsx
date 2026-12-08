@@ -12,6 +12,7 @@ import { UserPopover } from "@/components/jamony/user-popover"
 import { RoomPasswordModal } from "@/components/room-password-modal"
 import { SwitchRoomDialog } from "@/components/switch-room-dialog"
 import { useJamonyDialog } from "@/components/jamony/dialog"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
 import { guardAsio } from "@/lib/asio-gate"
 
 // 10-23 欢哥定稿：遮罩点外关闭须「按下+松开都在遮罩」——click 派发到公共祖先，单判 target 会被拖出松开误关
@@ -66,6 +67,7 @@ export function RoomDetailModal({
   const [pwdOpen, setPwdOpen] = useState(false)
   const [pwdRole, setPwdRole] = useState<"musician" | "listener">("musician")
   const [kickedNotice, setKickedNotice] = useState(false) // 被房主移出后重新进入的提示
+  const [paywallOpen, setPaywallOpen] = useState(false) // 1208 付费·场2: 选乐手被拦 → 付费页(四场景之一)
 
   // 10-06 切换房间：已在他房时加入/建房前确认。switchNext 存确认后要继续的动作
   // （明房=doJoin 走 join API；密码房=finishEnter 直接进——密码验证即已成 membership）
@@ -125,6 +127,9 @@ export function RoomDetailModal({
         router.push(`/room/${roomId}/playing`)
       } else if (data.code === "KICKED") {
         setKickedNotice(true)
+      } else if (data.code === "PLAN_REQUIRED") {
+        // 1208 付费·场2: 免费用户+闸开选乐手 → 付费页; listener 不触发(权益判定只在 musician 分支)
+        setPaywallOpen(true)
       } else {
         // jamony 10-01: 服务端拒绝必须可见（一人一房等）——此前此处静默失败
         dialog.alert(data.msg || "加入失败")
@@ -382,6 +387,9 @@ export function RoomDetailModal({
           </div>
         </div>
       )}
+
+      {/* 1208 付费·场2: 选乐手被拦付费页(z-400 盖本窗) */}
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} />
     </div>
   )
 }

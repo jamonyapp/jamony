@@ -7,6 +7,7 @@ import { LeftColumn } from "@/components/playing/left-column"
 import { CenterColumn } from "@/components/playing/center-column"
 import { RightColumn } from "@/components/playing/right-column"
 import { useJamonyDialog } from "@/components/jamony/dialog"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
 import { ProgramStage } from "@/components/playing/program-tool"
 import { DisconnectDialog } from "@/components/playing/disconnect-dialog"
 import { KickConfirmDialog } from "@/components/playing/kick-confirm-dialog"
@@ -138,6 +139,7 @@ export function PlayingPage() {
   // 房主转移：effectiveHostId 实时跟随 broadcastMembers 的 hostId；转移给自己时弹通知
   const effectiveHostId = realtimeHostId ?? room?.host_id
   const [becomeHostOpen, setBecomeHostOpen] = useState(false)
+  const [paywallOpen, setPaywallOpen] = useState(false) // 1208 付费·场2: 房内切乐手被拦 → 付费页(四场景之一)
   const prevHostIdRef = useRef<number | null>(null)
 
   // v3: 提取 launchJamsoul 为可复用的回调，供 useEffect 和 handleReconnect 共用
@@ -158,6 +160,8 @@ export function PlayingPage() {
         const d = await r.json().catch(() => ({ ok: false }))
         if (!r.ok || !d.ok) {
           // 切合奏失败（名额满等）——未拉起零回滚,只弹服务器消息(1017 回滚机制随倒装退役)
+          // 1208 付费·场2: PLAN_REQUIRED(免费+闸开) → 付费页替代普通提示
+          if (d.code === "PLAN_REQUIRED") { setPaywallOpen(true); return }
           await dialog.alert(d.msg || "切换失败")
           return
         }
@@ -748,6 +752,8 @@ export function PlayingPage() {
         room={room}
         onClose={() => setShowShareHint(false)}
       />
+      {/* 1208 付费·场2: 房内切乐手被拦付费页 */}
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} />
     </div>
   )
 }

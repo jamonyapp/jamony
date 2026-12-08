@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/auth-context"
 import { RegionPicker } from "@/components/jamony/region-picker"
 import { splitRegion, isRegionComplete, joinRegion } from "@/lib/regions"
 import { useRestrictedDialog } from "@/components/jamony/restricted-dialog"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
 import { mapNotice } from "@/lib/notice-mappers"
 
 const LEVEL_OPTIONS = ["不限", "新手", "进阶", "熟练", "老炮", "大神"]
@@ -51,6 +52,9 @@ export function PublishNoticeModal({ open, onClose, onPublished, initialNotice }
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [limitTip, setLimitTip] = useState<string | null>(null)
+  // 1208 付费·场2: 月额度用尽被拦 → 付费页(reason=⑤文案显示在标题下)
+  const [paywallOpen, setPaywallOpen] = useState(false)
+  const [paywallReason, setPaywallReason] = useState("")
   const fileInputRef = useRef<HTMLInputElement>(null)
   // 1023 遮罩拖出误关判例（notice-detail-modal 同款范式）：按下+松开都在遮罩上才关。
   // ⚠️ useRef 必须在下方 if(!open) return null 之前——hook 放早退后=open 翻转时
@@ -165,6 +169,13 @@ export function PublishNoticeModal({ open, onClose, onPublished, initialNotice }
         if (data.code === "RESTRICTED") {
           setSubmitting(false)
           openRestricted(data.msg)
+          return
+        }
+        // 1208 付费·场2 B门: 免费月额度用尽 → 付费页(reason=服务端⑤文案)
+        if (data.code === "PLAN_REQUIRED") {
+          setSubmitting(false)
+          setPaywallReason(data.msg || "")
+          setPaywallOpen(true)
           return
         }
         // 限频（msg 含"活跃"）→ 弹窗提醒引导去公告牌；其他错误 → 红字
@@ -353,6 +364,9 @@ export function PublishNoticeModal({ open, onClose, onPublished, initialNotice }
           </div>
         </div>
       )}
+
+      {/* 1208 付费·场2: 公告牌月额度付费页(z-400 盖本窗) */}
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} reason={paywallReason || undefined} />
     </div>
   )
 }
