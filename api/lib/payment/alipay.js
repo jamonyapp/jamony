@@ -29,6 +29,7 @@ class AlipayProvider {
         product_code: 'FAST_INSTANT_TRADE_PAY', // page.pay 硬必填(缺=收银台INVALID_PARAMETER, 0.1实弹抓获)
         // 1209 终稿: qr_pay_mode=2 加回(收银台前置二维码, 扫码优先)——PC系统浏览器场景正形(欢哥拍板; 手机二维码+短链方案已试验弃用)
         qr_pay_mode: '2',
+        timeout_express: '15m', // 1209: 15分钟过期(打开收银台未付自动关, 僵尸单源头治理)
       },
       notifyUrl: order.notifyUrl,
     })
@@ -58,6 +59,11 @@ class AlipayProvider {
       tradeState: st,
       tradeNo: r.tradeNo || r.trade_no || null,
     }
+  }
+
+  // 关单(关旧下新/僵尸单清理): 未付单在支付宝侧作废, 旧收银台/码失效防双付
+  async closeOrder(outTradeNo) {
+    await this.sdk.exec('alipay.trade.close', { bizContent: { out_trade_no: String(outTradeNo) } })
   }
 
   // 支付宝回调应答: 纯文本 "success"(否则支付宝按频率重发最长 24h)

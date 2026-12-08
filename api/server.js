@@ -915,15 +915,22 @@ async function settleOrder(orderId, fact) {
 }
 
 // 掉单补偿(剧本 D 主角): 5min 扫 pending>5min → 主动查单按实情落账; 单实例 api 下安全
+// 1209 加僵尸单清理: pending>15min 且查单未付 → 渠道关单 + DB closed(扫码未付自动取消的兜底; 渠道侧 time_expire/timeout_express 是第一道)
 setInterval(async () => {
   try {
-    const r = await pool.query("SELECT id, channel FROM orders WHERE status='pending' AND created_at < NOW() - interval '5 minutes' LIMIT 20")
+    const r = await pool.query("SELECT id, channel, created_at < NOW() - interval '15 minutes' AS stale FROM orders WHERE status='pending' AND created_at < NOW() - interval '5 minutes' LIMIT 20")
     for (const row of r.rows) {
       const pv = PAYMENT_PROVIDERS[row.channel]
       if (!pv) continue
       try {
         const fact = await pv.queryOrder(row.id)
-        await settleOrder(row.id, fact)
+        if (fact.paid) { await settleOrder(row.id, fact); continue }
+        if (row.stale && !fact.paid && pv.closeOrder) {
+          // 迟到的钱保护: 已付的上面已落账; 未付且超龄 → 关
+          try { await pv.closeOrder(row.id) } catch (e) { /* 渠道侧可能已自动关 */ }
+          await pool.query("UPDATE orders SET status='closed' WHERE id=$1 AND status='pending'", [row.id])
+          console.log(`[billing] 僵尸单清理: order=${row.id}(${row.channel}) 未付超15min 已关`)
+        }
       } catch (e) {
         console.error(`[billing] 掉单补偿查单失败 order=${row.id}:`, e.message)
       }
@@ -4945,9 +4952,16 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
     if (!Number.isInteger(amount) || amount <= 0) return res.status(400).json({ ok: false, msg: '该档位暂未开放购买' })
     const pv = PAYMENT_PROVIDERS[channel]
     if (!pv) return res.status(400).json({ ok: false, msg: '支付渠道无效' })
-    // 防重复支付: 同用户有 pending 未付订单 → 拒新单(1208 欢哥拍板)
-    const pend = await pool.query("SELECT id FROM orders WHERE user_id = $1 AND status = 'pending' LIMIT 1", [req.userId])
-    if (pend.rows.length > 0) return res.status(400).json({ ok: false, msg: '您有一笔待支付订单，请先完成支付或稍后再试' })
+    // 1209 关旧下新(欢哥拍板, 弃"pending拒新单"): 换支付方式是用户天然权利;
+    // 旧 pending 单先在渠道侧关单(旧码失效防双付)再 DB 置 closed, 无缝下新单
+    const pend = await pool.query("SELECT id, channel FROM orders WHERE user_id = $1 AND status = 'pending' FOR UPDATE SKIP LOCKED", [req.userId])
+    for (const p0 of pend.rows) {
+      try {
+        const pv0 = PAYMENT_PROVIDERS[p0.channel]
+        if (pv0 && pv0.closeOrder) await pv0.closeOrder(p0.id)
+      } catch (e) { console.warn(`[billing] 关旧单渠道侧失败 order=${p0.id}:`, e.message) } // 渠道侧已关/已过期不算错, DB 侧照常置 closed
+      await pool.query("UPDATE orders SET status='closed' WHERE id=$1 AND status='pending'", [p0.id])
+    }
     const id = nextId()
     await pool.query(
       "INSERT INTO orders (id, user_id, plan, period, amount, channel, status) VALUES ($1, $2, $3, $4, $5, $6, 'pending')",

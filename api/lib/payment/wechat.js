@@ -58,9 +58,15 @@ class WechatPayProvider {
       out_trade_no: String(order.id),
       notify_url: order.notifyUrl,
       amount: { total: order.amount, currency: 'CNY' },
+      time_expire: new Date(Date.now() + 15 * 60 * 1000).toISOString(), // 1209: 15分钟过期(扫码未付自动关, 僵尸单源头治理)
     })
     if (!r.code_url) throw new Error(`wechat_pay 下单无 code_url: ${JSON.stringify(r)}`)
     return { type: 'qr', content: r.code_url }
+  }
+
+  // 关单(关旧下新/僵尸单清理): 未付单在微信侧作废, 旧码失效防双付
+  async closeOrder(outTradeNo) {
+    await this.request('POST', `/v3/pay/transactions/out-trade-no/${outTradeNo}/close`, { mchid: this.mchid })
   }
 
   // 回调: 验签(微信支付公钥) + AES-256-GCM 解密 → 统一结果
