@@ -8,11 +8,17 @@ class MockProvider {
   constructor() {
     this.name = 'mock'
     this.paid = new Map() // orderId → { payerTotal: number|null }  存在即已付
+    this.scanned = new Set() // 1210 场6: 已扫码模拟(USERPAYING→前端「支付中」蒙版的测试设施)
   }
 
   // 测试设施: 渠道侧标付(不动订单/订阅——钱到了但服务端不知情, 掉单补偿的靶子)
   markPaid(outTradeNo, payerTotal) {
     this.paid.set(String(outTradeNo), { payerTotal: payerTotal ?? null })
+  }
+
+  // 测试设施: 渠道侧标已扫码(未付)——模拟用户扫了码停在支付确认页
+  markScanned(outTradeNo) {
+    this.scanned.add(String(outTradeNo))
   }
 
   async createPayment(order) {
@@ -22,6 +28,7 @@ class MockProvider {
   async queryOrder(outTradeNo) {
     const hit = this.paid.get(String(outTradeNo))
     if (hit) return { paid: true, closed: false, tradeState: 'SUCCESS', tradeNo: `mock-${outTradeNo}`, payerTotal: hit.payerTotal }
+    if (this.scanned.has(String(outTradeNo))) return { paid: false, closed: false, tradeState: 'USERPAYING', tradeNo: null }
     return { paid: false, closed: false, tradeState: 'NOTPAY', tradeNo: null }
   }
   async closeOrder() { /* 渠道侧关单=无操作(内存渠道无外部状态) */ }

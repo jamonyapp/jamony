@@ -5136,7 +5136,12 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
     if (!p || !p.listed) return res.status(400).json({ ok: false, msg: '该档位不存在或未开放' })
     let amount = p.prices && p.prices[period]
     if (!Number.isInteger(amount) || amount <= 0) return res.status(400).json({ ok: false, msg: '该档位暂未开放购买' })
-    const pv = PAYMENT_PROVIDERS[channel]
+    // 1210 场6·本地演示兜底: mock 模式下点微信/支付宝 logo 由 mock 代打(生产 PAYMENT_ALLOW_MOCK 未设=零影响)
+    let pv = PAYMENT_PROVIDERS[channel]
+    if (!pv && PAYMENT_PROVIDERS.mock) {
+      pv = PAYMENT_PROVIDERS.mock
+      console.log(`[billing][mock] 渠道 ${channel} 未注册, mock 代打(本地演示)`)
+    }
     if (!pv) return res.status(400).json({ ok: false, msg: '支付渠道无效' })
     // 1209 订单模型对齐业界(欢哥拍板): 待付单复用 + 跨通道关旧下新
     //   同通道+同档位 → 复用现有 pending 单重新发起(渠道侧同一 out_trade_no = 同一笔交易:
@@ -5206,6 +5211,16 @@ app.get('/api/billing/orders/:id', requireAuth, async (req, res) => {
     if (!o || String(o.user_id) !== String(req.userId)) return res.status(404).json({ ok: false, msg: '订单不存在' })
     const body = { ok: true, order: { id: String(o.id), plan: o.plan, period: o.period, amount: o.amount, channel: o.channel, status: o.status } }
     if (o.status === 'paid') body.plan = await getActivePlan(req.userId)
+    // 1210 场6: 透出「已扫码支付中」(微信 USERPAYING/支付宝 WAIT_BUYER_PAY)——前端据此盖「支付中」蒙版(竞品同款手法)
+    if (o.status === 'pending') {
+      const pv = PAYMENT_PROVIDERS[o.channel]
+      if (pv && pv.queryOrder) {
+        try {
+          const q = await pv.queryOrder(o.id)
+          if (!q.paid && (q.tradeState === 'USERPAYING' || q.tradeState === 'WAIT_BUYER_PAY')) body.scanned = true
+        } catch (e) { /* 查单瞬断不影响轮询主路 */ }
+      }
+    }
     res.json(body)
   } catch (err) {
     console.error('Query billing order error:', err)
@@ -5266,6 +5281,14 @@ if (process.env.PAYMENT_ALLOW_MOCK === '1') {
 
   // 1209 场4·剧本D 设施(二件, 均 requireAuth+mock 守卫):
   // ①mock-channel-paid: 渠道侧标付但不落账=模拟「回调丢失」; amountFen 可伪造实收金额(金额不符幕)
+  // ③mock-channel-scanned: 渠道侧标已扫码(1210 场6「支付中」蒙版的测试设施)
+  app.post('/api/billing/mock-channel-scanned/:orderId', requireAuth, async (req, res) => {
+    const pv = PAYMENT_PROVIDERS.mock
+    if (!pv) return res.status(404).json({ ok: false, msg: 'mock 渠道未注册' })
+    pv.markScanned(req.params.orderId)
+    console.log(`[billing][mock] 渠道侧标已扫码(支付中蒙版模拟): order=${req.params.orderId}`)
+    res.json({ ok: true })
+  })
   // ②mock-scan: 手动触发掉单补偿扫描(scanPendingOrders 具名化的受益方), 免等 5min
   app.post('/api/billing/mock-channel-paid/:orderId', requireAuth, async (req, res) => {
     const pv = PAYMENT_PROVIDERS.mock

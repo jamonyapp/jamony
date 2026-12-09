@@ -69,13 +69,16 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
   const [paid, setPaid] = useState(false)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [scanned, setScanned] = useState(false) // 1210 场6: 已扫码支付中(USERPAYING)→码上蒙版
+  const [lastChannel, setLastChannel] = useState("") // 换档自动重下单时沿用用户已选通道
+  const [displayChannel, setDisplayChannel] = useState("wechat_pay") // 渠道行视觉高亮(本地 mock 代打时按点击的 logo 亮)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const stopPoll = useCallback(() => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null } }, [])
 
   useEffect(() => {
     if (!open) return
-    const h = (e: KeyboardEvent) => { if (e.key === "Escape" && !pollRef.current && !paid) onClose() }
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") onClose() }
     window.addEventListener("keydown", h)
     return () => window.removeEventListener("keydown", h)
   }, [open, onClose, paid])
@@ -94,10 +97,21 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
   }, [open, plans])
 
   useEffect(() => { if (!open) { stopPoll(); setQrDataUrl(""); setPayMsg(""); setPaid(false); setError(""); setBusy(false) } }, [open, stopPoll])
+
+  // 1210 场6(欢哥令): 打开即出码——配置加载完(VIP+有价)自动下单渲染二维码, 码随换档/换通道实时刷新(网易云同款)
+  useEffect(() => {
+    if (!open || !plans || plans.promo) return
+    if (tab !== "vip" || !period) return
+    if (qrDataUrl || payMsg || paid || busy || pollRef.current) return
+    const ch = channels.includes("wechat_pay") ? "wechat_pay" : channels[0]
+    if (ch) startOrder(ch)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, plans, tab, period])
   useEffect(() => stopPoll, [stopPoll])
 
-  const startOrder = async (channel: string) => {
-    if (busy || !period || tab !== "vip") return
+  const startOrder = async (channel: string, overridePeriod?: string) => {
+    const p = overridePeriod || period
+    if (busy || !p || tab !== "vip") return
     setBusy(true)
     setError("")
     try {
@@ -105,11 +119,14 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ plan: tab, period, channel }),
+        body: JSON.stringify({ plan: tab, period: p, channel }),
       })
       const d = await res.json()
       if (!d.ok) { setError(d.msg || "下单失败"); setBusy(false); return }
       setQrDataUrl("")
+      setScanned(false)
+      setLastChannel(channel)
+      setDisplayChannel(channel)
       if (d.payType === "url") {
         window.open(d.payContent, "_blank")
         setPayMsg("已打开支付宝收银台，请在其中完成支付")
@@ -127,6 +144,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
             setPaid(true)
             onPaid?.()
           }
+          if (q.ok && q.scanned) setScanned(true)
         } catch { /* 轮询瞬断忽略, 下轮再试 */ }
       }, 3000)
       setTimeout(() => { if (pollRef.current) { stopPoll(); setQrDataUrl(""); setPayMsg(""); setError("支付确认超时，如已付款请稍后刷新查看") } }, 5 * 60 * 1000)
@@ -136,7 +154,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
     setBusy(false)
   }
 
-  const resetPay = () => { stopPoll(); setQrDataUrl(""); setPayMsg(""); setPaid(false); setError("") }
+  const resetPay = () => { stopPoll(); setQrDataUrl(""); setPayMsg(""); setPaid(false); setError(""); setScanned(false) }
 
   if (!open) return null
 
@@ -155,19 +173,17 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
     <div
       className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60"
       onMouseDown={(e) => { downOnOverlay = e.target === e.currentTarget }}
-      onClick={(e) => { if (e.target === e.currentTarget && downOnOverlay && !paying) onClose() }}
+      onClick={(e) => { if (e.target === e.currentTarget && downOnOverlay) onClose() }}
     >
       <div
         className={`relative rounded-[10px] border p-5 ${purchasable ? "w-[640px]" : "w-[400px]"} max-w-[92vw]`}
         style={{ background: "#0D0D0D", borderColor: "#1A1A1A" }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 右上关闭(支付轮询中禁用) */}
-        {!paying && (
-          <button onClick={onClose} aria-label="关闭"
-            className="absolute right-3 top-3 z-10 rounded-md px-1.5 py-0.5 text-sm transition-colors hover:brightness-150"
-            style={{ color: "#A6A6A6" }}>✕</button>
-        )}
+        {/* 右上关闭(1210 欢哥令: 常显——常驻码形态下轮询常在, 旧「支付中隐藏」会永久吞掉✕; pending 单 15min 生命周期兜底) */}
+        <button onClick={onClose} aria-label="关闭"
+          className="absolute right-3 top-3 z-10 rounded-md px-1.5 py-0.5 text-sm transition-colors hover:brightness-150"
+          style={{ color: "#A6A6A6" }}>✕</button>
 
         {/* 头部条: 头像 + 昵称 + 身份徽章 + 期限(三态文案) */}
         <div className="flex items-center gap-3 border-b pb-3" style={{ borderColor: "#1A1A1A" }}>
@@ -209,7 +225,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
               {/* 三档 Tab */}
               <div className="flex gap-2">
                 {(["free", "vip", "svip"] as const).map((t) => (
-                  <button key={t} onClick={() => { setTab(t); resetPay() }} disabled={paying}
+                  <button key={t} onClick={() => { setTab(t); resetPay() }} disabled={busy}
                     className={`flex-1 rounded-[10px] border px-2 py-1.5 text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-60 ${tab === t ? "font-bold" : "hover:border-[#3A3A3A]"}`}
                     style={tab === t
                       ? { borderColor: TAB_THEME[t].color, background: TAB_THEME[t].bg, color: TAB_THEME[t].color }
@@ -225,8 +241,13 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                   {Object.entries(vipPrices).map(([k, v]) => {
                     const selected = period === k
                     return (
-                      <button key={k} onClick={() => { setPeriod(k); resetPay() }} disabled={paying}
-                        className={`relative flex-1 rounded-[10px] border px-3 pb-2.5 pt-3 text-left transition-all active:scale-[0.98] disabled:opacity-60 ${selected ? "" : "hover:border-[#3A3A3A]"}`}
+                      <button key={k} disabled={busy} onClick={() => {
+                        if (k === period) return
+                        setPeriod(k)
+                        if ((qrDataUrl || payMsg) && lastChannel && !busy) startOrder(lastChannel, k) // 1210 场6: 换档静默重下单, 码实时切换(竞品手感)
+                        else resetPay()
+                      }}
+                        className={`relative flex-1 rounded-[10px] border px-3 pb-2.5 pt-3 text-left transition-all active:scale-[0.98] ${selected ? "" : "hover:border-[#3A3A3A]"}`}
                         style={selected
                           ? { borderColor: TAB_THEME[tab].color, background: `linear-gradient(180deg, ${TAB_THEME[tab].bg}, rgba(255,255,255,0.01))` }
                           : { borderColor: "#2A2A2A" }}>
@@ -291,10 +312,17 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                     {/* 1209 场4定稿+欢哥令: 高亮白、支付按钮上方显著位; 点支付=确认动作(合规豁免要件) */}
                     <p className="mt-2 text-center text-xs text-white">付费服务为虚拟服务，不支持退款。请确认后再支付。</p>
                   </div>
-                  {/* 码/提示/通道 */}
-                  <div className="mt-3 flex flex-1 flex-col items-center justify-center">
+                  {/* 码/提示/通道(1210 欢哥令: 上移贴近不退文案) */}
+                  <div className="mt-2 flex flex-col items-center">
                     {qrDataUrl ? (
-                      <img src={qrDataUrl} alt="支付二维码" className="h-[180px] w-[180px] rounded-[10px] bg-white p-1" />
+                      <div className="relative">
+                        <img src={qrDataUrl} alt="支付二维码" className="h-[140px] w-[140px] rounded-[10px] bg-white p-1" />
+                        {scanned && (
+                          <button onClick={resetPay} className="absolute inset-0 flex flex-col items-center justify-center rounded-[10px] bg-black/70 text-center">
+                            <span className="px-3 text-xs leading-relaxed text-white">支付中，如遇问题，<br />请点击二维码刷新后重试</span>
+                          </button>
+                        )}
+                      </div>
                     ) : payMsg ? (
                       <p className="px-2 text-center text-sm leading-relaxed text-white">{payMsg}</p>
                     ) : (
@@ -308,11 +336,32 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                         ))}
                       </div>
                     )}
-                    {paying && <p className="mt-2 text-xs" style={{ color: "#A6A6A6" }}>正在确认支付结果…</p>}
+                    {qrDataUrl && (
+                      <div className="mt-2 flex items-center justify-center gap-1 text-[12px]" style={{ color: "#A6A6A6" }}>
+                        {(["wechat_pay", "alipay"] as const).map((c) => {
+                          const cur = displayChannel === c
+                          return (
+                            <button key={c} disabled={busy}
+                              onClick={() => { if (!cur) startOrder(c) }}
+                              className="flex items-center rounded-md p-1 transition-all active:scale-[0.97] disabled:opacity-60"
+                              style={cur ? { background: "rgba(255,255,255,0.08)" } : undefined}>
+                              {c === "wechat_pay" ? (
+                                /* 「微信支付」官方图形(欢哥1210提供官方素材, 绿气泡+对勾镂空透底) */
+                                <img src="/images/wxpay-mark.png" alt="微信支付" className="h-[16px] w-auto" draggable={false} />
+                              ) : (
+                                /* 支付宝官方方形标(欢哥1210提供官方素材, 蓝底白「支」透明四角) */
+                                <img src="/images/alipay-mark.png" alt="支付宝" className="h-[16px] w-[16px] rounded-[4px]" draggable={false} />
+                              )}
+                            </button>
+                          )
+                        })}
+                        <span className="ml-1">扫码支付</span>
+                      </div>
+                    )}
                     {error && <p className="mt-2 text-center text-xs" style={{ color: "#FF5C5C" }}>{error}</p>}
-                    {(qrDataUrl || payMsg) && !error && (
-                      <button onClick={resetPay} className="mt-3 text-xs underline underline-offset-4" style={{ color: "#A6A6A6" }}>
-                        重新选择
+                    {error && (
+                      <button onClick={() => startOrder(lastChannel || (channels.includes("wechat_pay") ? "wechat_pay" : channels[0]))} className="mt-1 text-xs underline underline-offset-4" style={{ color: "#A6A6A6" }}>
+                        重新尝试
                       </button>
                     )}
                   </div>
