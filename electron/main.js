@@ -4,6 +4,7 @@ const fs = require('fs')
 const os = require('os')
 const { spawn, execFile } = require('child_process') // 1112 P1: execSync 退役(从未用过且会卡UI),换 execFile 异步
 const nodeNet = require('net') // jamony 1121 P1 Win: Node 原生 net(electron 的 net 名已被占;Win 分支 TCP 探活用)
+const { Readable } = require('stream') // 1209 更新下载改流式(Readable.fromWeb 喂进度条)
 
 // jamony 10-07: jamsoul 音质档自动迁移（NORMAL→HIGH）
 // 旧版默认 NORMAL(1) 对密集素材出 Opus 编码伪影（欢哥单变量实验定罪）；INI 里写死的旧值会压过
@@ -363,9 +364,35 @@ function showUpdateDialog(data) {
         console.log('[jamony] 更新下载:', dlUrl.slice(0, 80), '→', dlPath)
         const resp = await net.fetch(dlUrl)
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
-        const buf = await resp.arrayBuffer()
-        fs.writeFileSync(dlPath, Buffer.from(buf))
-        if (process.platform === 'win32') { await runWindowsUpdate(dlPath); return }  // 1129: Win 走新顺序（先退干净再开安装包）
+        // 1209: 流式下载+进度喂条。原 arrayBuffer() 整块缓冲=进度条全程不动+166MB 占内存。
+        // total 优先响应头 content-length，兜底接口下发的 dl.size；节流 ≥200ms 才刷 UI（防逐 chunk 上千次调用）
+        const total = Number(resp.headers.get('content-length')) || dl.size || 0
+        let received = 0
+        let lastPaint = 0
+        const mb = n => (n / 1024 / 1024).toFixed(1)
+        const paint = (force = false) => {
+          if (!updateWindow) return
+          const now = Date.now()
+          if (!force && now - lastPaint < 200) return
+          lastPaint = now
+          const pct = total > 0 ? Math.min(100, Math.floor(received / total * 100)) : 0
+          const text = total > 0 ? `下载中… ${mb(received)}MB / ${mb(total)}MB（${pct}%）` : `下载中… ${mb(received)}MB`
+          updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='${pct}%';document.getElementById('dlText').textContent='${text}'`).catch(() => {})
+        }
+        await new Promise((resolve, reject) => {
+          const ws = fs.createWriteStream(dlPath)
+          const rs = Readable.fromWeb(resp.body)
+          rs.on('data', (chunk) => { received += chunk.length; paint() })
+          rs.on('error', (err) => { ws.destroy(); reject(err) })
+          ws.on('error', reject)
+          ws.on('finish', () => resolve())
+          rs.pipe(ws)
+        })
+        paint(true)  // 收尾满帧（防节流吞最后一格）
+        if (process.platform === 'win32') {
+          if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='下载完成，正在启动安装程序…'`).catch(() => {})
+          await runWindowsUpdate(dlPath); return  // 1129: Win 走新顺序（先退干净再开安装包）
+        }
         if (updateWindow) {
           updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='下载完成，正在打开安装包…'`)
         }
