@@ -927,7 +927,9 @@ setInterval(async () => {
         if (fact.paid) { await settleOrder(row.id, fact); continue }
         if (row.stale && !fact.paid && pv.closeOrder) {
           // 迟到的钱保护: 已付的上面已落账; 未付且超龄 → 关
-          try { await pv.closeOrder(row.id) } catch (e) { /* 渠道侧可能已自动关 */ }
+          // 1209 加固: 渠道关单失败必须留痕——DB closed+渠道开=买家侧永久待付单(01:40卡单实弹教训;
+          // 报错常为「渠道侧已自动关」不算错,但要看得到,与下单路径 4986 行的 warn 对齐)
+          try { await pv.closeOrder(row.id) } catch (e) { console.warn(`[billing] 僵尸清理渠道关单失败 order=${row.id}(${row.channel}):`, e.message) }
           await pool.query("UPDATE orders SET status='closed' WHERE id=$1 AND status='pending'", [row.id])
           console.log(`[billing] 僵尸单清理: order=${row.id}(${row.channel}) 未付超15min 已关`)
         }
