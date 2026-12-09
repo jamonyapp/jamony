@@ -15,6 +15,7 @@ import { UserPopover } from "@/components/jamony/user-popover"
 import { NoticeDetailModal } from "@/components/jamony/notice-detail-modal"
 import { useJamonyDialog } from "@/components/jamony/dialog"
 import { PublishNoticeModal } from "@/components/jamony/publish-notice-modal"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
 import { mapNotice } from "@/lib/notice-mappers"
 import { type Track, type Notice, NOTICE_TYPE_COLOR, NOTICE_TYPE_LABEL } from "@/lib/jamony-data"
 
@@ -62,6 +63,7 @@ export function ProfilePage({ nickname }: { nickname: string }) {
   const [anonymizeTarget, setAnonymizeTarget] = useState<{ id: number; title: string } | null>(null)
   const [myNotices, setMyNotices] = useState<Notice[]>([])
   const [noticeDetail, setNoticeDetail] = useState<Notice | null>(null)
+  const [paywallOpen, setPaywallOpen] = useState(false) // 1209 场6: 本人徽章=付费主动入口
   const [editingNotice, setEditingNotice] = useState<Notice | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
   const [myFavorites, setMyFavorites] = useState<Notice[]>([])
@@ -233,7 +235,20 @@ export function ProfilePage({ nickname }: { nickname: string }) {
                   <span className="rounded-[8px] bg-[#0D0D0D] px-2 py-0.5 text-[11px] text-[#6A6A6A] ring-1 ring-[#1A1A1A]">该用户已注销</span>
                 ) : (
                   /* 1207 付费: 会员标识接真实档位(原硬编码「免费用户」退役); promo=观察者的限免全局态, plan=被看者档位 */
-                  <PlanBadge plan={profile.plan} promo={currentUser?.promo} />
+                  /* 1209 场6: 本人徽章=付费主动入口(点击弹 paywall 共用件, hover 变亮+「›」affordance; 他人徽章不动=简后繁) */
+                  isSelf ? (
+                    <button
+                      type="button"
+                      onClick={() => setPaywallOpen(true)}
+                      className="group inline-flex items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
+                      title="会员"
+                    >
+                      <PlanBadge plan={profile.plan} promo={currentUser?.promo} />
+                      <span className="text-[10px] leading-none opacity-0 transition-opacity group-hover:opacity-100" style={{ color: "#8A8A8A" }}>›</span>
+                    </button>
+                  ) : (
+                    <PlanBadge plan={profile.plan} promo={currentUser?.promo} />
+                  )
                 )}
                 {isSelf ? (
                   <button
@@ -275,18 +290,7 @@ export function ProfilePage({ nickname }: { nickname: string }) {
             </div>
           </section>
 
-          {/* 1209 场4: 会员板块(仅本人可见; 拨闸前产品语义=「限时免费」; 简单显眼, 2027 自动续费开关的预留位就住这里) */}
-          {isSelf && (
-            <section className="mt-6 flex items-center justify-between rounded-[10px] border border-[#1A1A1A] px-4 py-3" style={{ background: "#0D0D0D" }}>
-              <div className="flex items-center gap-2.5">
-                <span className="text-[13px] font-medium text-white">会员</span>
-                <PlanBadge plan={currentUser?.plan} promo={currentUser?.promo} />
-              </div>
-              {!currentUser?.promo && currentUser?.planExpiresAt && (
-                <span className="text-xs" style={{ color: "#8A8A8A" }}>有效期至 {currentUser.planExpiresAt}</span>
-              )}
-            </section>
-          )}
+          {/* 1209 场6: 会员板块已撤(欢哥裁定=两字段撑不起独立板块熵增, 徽章已承担身份明文; 主动入口=上方本人徽章可点击) */}
 
           {/* 统计数据区(1123 注销降级: 零数据字段,已注销不渲染) */}
           {!profile.deleted && (
@@ -585,6 +589,7 @@ export function ProfilePage({ nickname }: { nickname: string }) {
       <NoticeDetailModal notice={noticeDetail} onClose={() => setNoticeDetail(null)} onEdit={handleNoticeEdit} onDelete={handleNoticeDelete} />
       <NoticeDetailModal notice={favDetail} onClose={() => setFavDetail(null)} />
       <PublishNoticeModal open={publishOpen} onClose={() => { setPublishOpen(false); setEditingNotice(null) }} onPublished={handleNoticePublished} initialNotice={editingNotice} />
+      <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} onPaid={refreshProfile} />
     </div>
   )
 }

@@ -12,6 +12,7 @@ import { PlanBadge } from "@/components/jamony/plan-badge"
 import { useJamonyDialog } from "@/components/jamony/dialog"
 import { NotificationDrawer } from "@/components/jamony/notification-drawer"
 import { NoticeDetailModal } from "@/components/jamony/notice-detail-modal"
+import { PaywallModal } from "@/components/jamony/paywall-modal"
 import { DisconnectDialog } from "@/components/playing/disconnect-dialog"
 import { mapNotice } from "@/lib/notice-mappers"
 import { type Notice } from "@/lib/jamony-data"
@@ -29,6 +30,7 @@ export function UserCluster({ onRefresh }: { onRefresh?: () => void }) {
   const router = useRouter()
   const pathname = usePathname()
   const [openMenu, setOpenMenu] = useState<"none" | "user">("none")
+  const [paywallOpen, setPaywallOpen] = useState(false) // 1209 场6: 下拉菜单徽章=付费主动入口(与个人主页同款)
   const [refreshing, setRefreshing] = useState(false)
   const { drawerOpen, openDrawer, closeDrawer } = useDM()
   const dialog = useJamonyDialog()
@@ -201,6 +203,7 @@ export function UserCluster({ onRefresh }: { onRefresh?: () => void }) {
           </div>
           <NotificationDrawer open={drawerOpen} onClose={closeDrawer} onOpenNotice={handleOpenNotice} versionDrift={versionDrift} latestVersion={versionDrift ? latestVer : undefined} />
           <NoticeDetailModal notice={globalNotice} onClose={() => setGlobalNotice(null)} onDelete={handleGlobalDelete} />
+          <PaywallModal open={paywallOpen} onClose={() => setPaywallOpen(false)} />
 
           {/* 头像（1031 欢哥裁定：头像本身不放红点——通知归信封，手动检查归下拉菜单） */}
           <div className="relative">
@@ -219,11 +222,20 @@ export function UserCluster({ onRefresh }: { onRefresh?: () => void }) {
               >
                 {/* 用户信息条 */}
                 {user && (
-                  <div className="border-b px-4 py-3" style={{ borderColor: "#1A1A1A" }}>
+                  <div className="border-b px-4 pb-1.5 pt-1.5" style={{ borderColor: "#1A1A1A" }}>
                     <p className="text-[14px] font-semibold text-white">{user.nickname}</p>
                     {/* 1207 欢哥令: 等级/积分显示退役(不做积分等级体系; 库与API字段保留未来引擎用, 1105 用户卡同款先例) */}
-                    <div className="mt-1.5">
-                      <PlanBadge plan={user.plan} promo={user.promo} />
+                    {/* 1209 场6: 本人徽章=付费主动入口(欢哥补点: 下拉菜单同款, 与个人主页一致; 点击关菜单弹paywall); 1209欢哥反馈: 间距收紧防孤零 */}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => { setOpenMenu("none"); setPaywallOpen(true) }}
+                        className="group inline-flex leading-none items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
+                        title="会员"
+                      >
+                        <PlanBadge plan={user.plan} promo={user.promo} />
+                        <span className="text-[10px] leading-none opacity-0 transition-opacity group-hover:opacity-100" style={{ color: "#8A8A8A" }}>›</span>
+                      </button>
                     </div>
                   </div>
                 )}
