@@ -1014,6 +1014,88 @@ app.post('/api/admin-internal/billing/orders/:id/mark-refunded', requireAdminInt
   }
 })
 
+// ============ 场5 admin 三页(1209 欢哥批): billing config 写 / 订阅手动赠 / 订阅手动收 ============
+// 权限口径(欢哥拍板): 总闸=super 参数页; 订单/订阅页普通 admin 可见; 退款/赠/收=敏感动作归 super(在 BFF 层拦,
+// internal 通道本身只认本机+钥)。赠/收权限欢哥未明示, 按「动权益与退款同款」归 super, 报文案时一并确认。
+
+// billing config 缓存失效(super 参数页保存后由 BFF 调用): 落库在 BFF 侧(jamony_admin=site_config owner,
+// ⭐1209 Mac 本地实弹判例: api 角色(jamony_api)对 site_config 只有 SELECT, 写端点放 api 侧=permission denied;
+// 与 app-version/moderation-config 同款=BFF 直写, 此处只清 60s 缓存让拨杆零延迟)
+app.post('/api/admin-internal/billing/config-invalidate', requireAdminInternal, async (req, res) => {
+  billingCfgCache.at = 0 // 下一次 getBillingConfig 强制读库(拨闸演练「瞬时切换无残留」口径)
+  console.log(`[billing] admin 改配置(BFF 直写), 缓存已失效: by=${req.headers['x-admin-actor'] || 'admin'}`)
+  res.json({ ok: true })
+})
+
+// 订阅手动赠(admin_gift): 同 plan 有效订阅顺延 / 否则新行 —— 订阅语义与 settleOrder 完全同款(1208 拍板口径)
+app.post('/api/admin-internal/billing/subscriptions/grant', requireAdminInternal, async (req, res) => {
+  try {
+    const userId = Number(req.body.userId)
+    const plan = String(req.body.plan || '')
+    const days = Math.floor(Number(req.body.days))
+    const reason = String(req.body.reason || '').trim()
+    if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ ok: false, msg: '用户ID无效' })
+    if (plan !== 'vip' && plan !== 'svip') return res.status(400).json({ ok: false, msg: 'plan 仅支持 vip/svip' })
+    if (!Number.isInteger(days) || days < 1 || days > 3650) return res.status(400).json({ ok: false, msg: '天数须为 1~3650 的整数' })
+    if (!reason) return res.status(400).json({ ok: false, msg: '原因必填(留痕)' })
+    const u = (await pool.query('SELECT id, nickname FROM users WHERE id = $1', [userId])).rows[0]
+    if (!u) return res.status(404).json({ ok: false, msg: '用户不存在' })
+    const client = await pool.connect()
+    let mode = 'new'
+    try {
+      await client.query('BEGIN')
+      const ext = await client.query(
+        "UPDATE user_subscriptions SET period_end = period_end + ($3 || ' days')::interval WHERE user_id=$1 AND plan=$2 AND status='active' AND period_end > NOW() RETURNING id",
+        [userId, plan, String(days)]
+      )
+      if (ext.rows.length > 0) {
+        mode = `extend(sub#${ext.rows[0].id})`
+      } else {
+        await client.query(
+          `INSERT INTO user_subscriptions (id, user_id, plan, status, period_start, period_end, auto_renew, source, order_id)
+           VALUES ($1, $2, $3, 'active', NOW(), NOW() + ($4 || ' days')::interval, false, 'admin_gift', NULL)`,
+          [nextId(), userId, plan, String(days)]
+        )
+      }
+      await client.query('COMMIT')
+    } catch (e) {
+      await client.query('ROLLBACK')
+      throw e
+    } finally {
+      client.release()
+    }
+    restrictionCache.delete(String(userId))
+    restrictionCache.delete(Number(userId)) // 双键型清缓存(node-pg bigint 判例)
+    console.log(`[billing] admin 赠: user=${userId}(${u.nickname}) plan=${plan} +${days}天 原因=${reason} 模式=${mode}`)
+    res.json({ ok: true, mode })
+  } catch (e) {
+    console.error('[billing] admin 赠失败:', e.message)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
+
+// 订阅手动收(全终止): 该用户全部 active → revoked + 清缓存 —— 与退款收权 A 案同款口径(1209 定案)
+app.post('/api/admin-internal/billing/subscriptions/revoke', requireAdminInternal, async (req, res) => {
+  try {
+    const userId = Number(req.body.userId)
+    const reason = String(req.body.reason || '').trim()
+    if (!Number.isInteger(userId) || userId <= 0) return res.status(400).json({ ok: false, msg: '用户ID无效' })
+    if (!reason) return res.status(400).json({ ok: false, msg: '原因必填(留痕)' })
+    const upd = await pool.query(
+      "UPDATE user_subscriptions SET status='revoked' WHERE user_id=$1 AND status='active' RETURNING id, plan",
+      [userId]
+    )
+    if (upd.rows.length === 0) return res.status(409).json({ ok: false, msg: '该用户无有效订阅' })
+    restrictionCache.delete(String(userId))
+    restrictionCache.delete(Number(userId))
+    console.log(`[billing] admin 收: user=${userId} 终止${upd.rows.length}行(${upd.rows.map((r) => r.plan).join(',')}) 原因=${reason}`)
+    res.json({ ok: true, revoked: upd.rows.length })
+  } catch (e) {
+    console.error('[billing] admin 收失败:', e.message)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
+
 // 降级落地+三轮累犯自动封号(1024 自动化闭环: 人工demote与二进宫自动降级共用同一条通道, 第三次落地自动封号)
 async function applyDemoteEscalation(userId, days, cfg, actor, isAuto) {
   const upd = await pool.query(

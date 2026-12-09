@@ -72,3 +72,6 @@ electron/jamsoul.app/
 .asar-work/
 web/tsconfig.tsbuildinfo
 .claude/
+
+# 1209 本地开发密钥(与生产同文件名, 永不进git——此前仅靠纪律, 补物理闸)
+api/.env
