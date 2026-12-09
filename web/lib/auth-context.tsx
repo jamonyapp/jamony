@@ -25,6 +25,7 @@ export type UserInfo = {
   birthday?: string // 1105 画像: YYYY-MM-DD, 仅本人可见(他人端点不下发)
   plan?: "free" | "vip" | "svip" // 1207 付费: 有效订阅档位(旧 localStorage 缓存无此字段=undefined,消费点兜底 free)
   promo?: boolean // 1207 付费: true=限时免费期(billing 总闸关), 徽章用; me 校验后自动纠正
+  planExpiresAt?: string | null // 1209 场4: 会员板块到期时间(YYYY-MM-DD; free/promo=null)
 }
 
 type AuthContextType = {

@@ -66,6 +66,22 @@ class AlipayProvider {
     await this.sdk.exec('alipay.trade.close', { bizContent: { out_trade_no: String(outTradeNo) } })
   }
 
+  // 全额退款(1209 场4·admin 工具制): 同步接口; out_request_no=订单id 幂等(同号重放不产生新退款)
+  // 只做全额(refund=订单原额), 永不做部分退款——1209 欢哥定案
+  async refundOrder(outTradeNo, amountFen) {
+    const r = await this.sdk.exec('alipay.trade.refund', {
+      bizContent: {
+        out_trade_no: String(outTradeNo),
+        refund_amount: (amountFen / 100).toFixed(2),
+        out_request_no: String(outTradeNo),
+      },
+    })
+    const code = String(r.code || '')
+    if (code !== '10000') throw new Error(`alipay refund code=${code} msg=${r.msg || r.sub_msg || ''}`)
+    // fund_change=Y=本次真实退款; N=同号重放(已退过)=幂等成功
+    return { idempotentReplay: r.fund_change === 'N' }
+  }
+
   // 支付宝回调应答: 纯文本 "success"(否则支付宝按频率重发最长 24h)
   static successText() { return 'success' }
 }

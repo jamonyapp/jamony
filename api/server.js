@@ -916,7 +916,8 @@ async function settleOrder(orderId, fact) {
 
 // 掉单补偿(剧本 D 主角): 5min 扫 pending>5min → 主动查单按实情落账; 单实例 api 下安全
 // 1209 加僵尸单清理: pending>15min 且查单未付 → 渠道关单 + DB closed(扫码未付自动取消的兜底; 渠道侧 time_expire/timeout_express 是第一道)
-setInterval(async () => {
+// 1209 场4: 扫描体抽成具名函数(行为零变化)——定时器照常调, 剧本D 直接调不等 5min
+async function scanPendingOrders() {
   try {
     const r = await pool.query("SELECT id, channel, created_at < NOW() - interval '15 minutes' AS stale FROM orders WHERE status='pending' AND created_at < NOW() - interval '5 minutes' LIMIT 20")
     for (const row of r.rows) {
@@ -940,7 +941,78 @@ setInterval(async () => {
   } catch (e) {
     console.error('[billing] 掉单补偿扫描异常:', e.message)
   }
-}, 5 * 60 * 1000)
+}
+setInterval(scanPendingOrders, 5 * 60 * 1000)
+
+// ========== 1209 场4: admin 退款工具(admin 工具制·无用户侧入口; 误扣/支付故障个案通道) ==========
+// 口径(欢哥裁定): 成文不退+商户台后手; admin 两钮=真退(调渠道+账目+立即收权 A 案)+标记已退(商户台手动退后的补账)
+// 收权口径: 退款=该用户全部 active 订阅行终止=立即降 free(顺延模型下订阅行与订单不一一对应,
+//   按单截段不成立; 误扣个案语义=人退即降级, 1209 定案); B 案(连续订阅取消=用满本期)属 2027 自动续费语义,另案
+async function doRefundBookkeeping(orderId) {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const upd = await client.query(
+      "UPDATE orders SET status='refunded', refunded_at=NOW() WHERE id=$1 AND status='paid' RETURNING user_id",
+      [orderId]
+    )
+    if (upd.rows.length === 0) { await client.query('ROLLBACK'); return { done: false, reason: 'race-lost' } }
+    const userId = upd.rows[0].user_id
+    await client.query("UPDATE user_subscriptions SET status='refunded' WHERE user_id=$1 AND status='active'", [userId])
+    await client.query('COMMIT')
+    restrictionCache.delete(String(userId))  // 双键型清缓存(node-pg bigint 判例)
+    restrictionCache.delete(Number(userId))
+    return { done: true, userId }
+  } catch (e) {
+    await client.query('ROLLBACK')
+    throw e
+  } finally {
+    client.release()
+  }
+}
+
+// 真退: 渠道先行(钱先动账后动——渠道失败=零副作用; 渠道成功+DB 失败=用 mark-refunded 补账收尾)
+app.post('/api/admin-internal/billing/orders/:id/refund', requireAdminInternal, async (req, res) => {
+  try {
+    const orderId = String(req.params.id).replace(/\D/g, '')
+    const reason = String(req.body.reason || '').trim()
+    if (!orderId) return res.status(400).json({ ok: false, msg: '订单号无效' })
+    if (!reason) return res.status(400).json({ ok: false, msg: '退款原因必填(留痕)' })
+    const order = (await pool.query('SELECT * FROM orders WHERE id = $1', [orderId])).rows[0]
+    if (!order) return res.status(404).json({ ok: false, msg: '订单不存在' })
+    if (order.status !== 'paid') return res.status(409).json({ ok: false, msg: `订单状态为 ${order.status},仅已支付订单可退款` })
+    const pv = PAYMENT_PROVIDERS[order.channel]
+    if (!pv || !pv.refundOrder) return res.status(400).json({ ok: false, msg: `渠道 ${order.channel} 不支持退款` })
+    const chan = await pv.refundOrder(order.id, order.amount)
+    const book = await doRefundBookkeeping(orderId)
+    if (!book.done) return res.status(409).json({ ok: false, msg: `渠道已退但账目未落(${book.reason}),请用「标记已退款」收尾` })
+    console.log(`[billing] admin 退款: order=${orderId}(${order.channel}) ${order.amount}分 user=${book.userId} 原因=${reason} 渠道=${JSON.stringify(chan)}`)
+    res.json({ ok: true, channel: chan })
+  } catch (e) {
+    console.error('[billing] admin 退款失败:', e.message)
+    res.status(502).json({ ok: false, msg: `渠道退款失败:${e.message}` })
+  }
+})
+
+// 标记已退款: 商户台手动退后的补账兜底(只动账目不调渠道)
+app.post('/api/admin-internal/billing/orders/:id/mark-refunded', requireAdminInternal, async (req, res) => {
+  try {
+    const orderId = String(req.params.id).replace(/\D/g, '')
+    const reason = String(req.body.reason || '').trim()
+    if (!orderId) return res.status(400).json({ ok: false, msg: '订单号无效' })
+    if (!reason) return res.status(400).json({ ok: false, msg: '退款原因必填(留痕)' })
+    const order = (await pool.query('SELECT * FROM orders WHERE id = $1', [orderId])).rows[0]
+    if (!order) return res.status(404).json({ ok: false, msg: '订单不存在' })
+    if (order.status !== 'paid') return res.status(409).json({ ok: false, msg: `订单状态为 ${order.status},仅已支付订单可标记` })
+    const book = await doRefundBookkeeping(orderId)
+    if (!book.done) return res.status(409).json({ ok: false, msg: `账目未落:${book.reason}` })
+    console.log(`[billing] admin 标记已退款(商户台手动退): order=${orderId} user=${book.userId} 原因=${reason}`)
+    res.json({ ok: true })
+  } catch (e) {
+    console.error('[billing] admin 标记退款失败:', e.message)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
 
 // 降级落地+三轮累犯自动封号(1024 自动化闭环: 人工demote与二进宫自动降级共用同一条通道, 第三次落地自动封号)
 async function applyDemoteEscalation(userId, days, cfg, actor, isAuto) {
@@ -1890,6 +1962,16 @@ app.get('/api/me', requireAuth, async (req, res) => {
     const u = result.rows[0]
     // 1106欢哥令: 昵称1年1改(微信同款)——me 下发上次改名时间,前端锁定输入框
     u.nickname_updated_at = u.nickname_updated_at || null
+    // 1209 场4: 会员板块数据——有效档位+到期日(多行取 MAX; YYYY-MM-DD 供个人主页直显; free=null)
+    const plan = await getActivePlan(req.userId)
+    let planExpiresAt = null
+    if (plan !== 'free') {
+      const sub = await pool.query(
+        "SELECT to_char(MAX(period_end), 'YYYY-MM-DD') AS d FROM user_subscriptions WHERE user_id=$1 AND status='active' AND period_end > NOW()",
+        [req.userId]
+      )
+      planExpiresAt = sub.rows[0]?.d || null
+    }
     res.json({
       ok: true,
       user: {
@@ -1913,8 +1995,9 @@ app.get('/api/me', requireAuth, async (req, res) => {
         gender: u.gender || '', // 1105 画像: male|female|secret|空(本人原值)
         birthday: u.birthday || '', // 1105 画像: 仅本人可见(by-nickname不下发)
         deletionRequestedAt: u.deletion_requested_at || null, // 1123 注销: 有值=冷静期中(设置页危险区显示)
-        plan: await getActivePlan(req.userId), // 1207 付费: 有效订阅档位(requireAuth 刚过缓存,零成本)
+        plan, // 1207 付费: 有效订阅档位(requireAuth 刚过缓存,零成本)
         promo: !(await getBillingConfig()).enabled, // 1207 付费: true=限时免费期
+        planExpiresAt, // 1209 场4: 会员板块到期时间(free/promo=null)
       }
     })
   } catch (err) {
@@ -5091,11 +5174,27 @@ if (process.env.PAYMENT_ALLOW_MOCK === '1') {
         oid = r0.rows[0].id
       }
       const r = await settleOrder(oid, { paid: true, payerTotal: null, tradeNo: `mock-${Date.now()}` })
+      if (PAYMENT_PROVIDERS.mock) PAYMENT_PROVIDERS.mock.markPaid(oid, null) // 1209: 渠道真值同步(queryOrder 一致性)
       res.json({ ok: r.done, reason: r.reason, orderId: String(oid) })
     } catch (e) {
       console.error('[billing] mock-pay 异常:', e.message)
       res.status(500).json({ ok: false, msg: '服务器错误' })
     }
+  })
+
+  // 1209 场4·剧本D 设施(二件, 均 requireAuth+mock 守卫):
+  // ①mock-channel-paid: 渠道侧标付但不落账=模拟「回调丢失」; amountFen 可伪造实收金额(金额不符幕)
+  // ②mock-scan: 手动触发掉单补偿扫描(scanPendingOrders 具名化的受益方), 免等 5min
+  app.post('/api/billing/mock-channel-paid/:orderId', requireAuth, async (req, res) => {
+    const pv = PAYMENT_PROVIDERS.mock
+    if (!pv) return res.status(404).json({ ok: false, msg: 'mock 渠道未注册' })
+    pv.markPaid(req.params.orderId, req.body && req.body.amountFen != null ? Number(req.body.amountFen) : null)
+    console.log(`[billing][mock] 渠道侧标付(回调丢失模拟): order=${req.params.orderId} payerTotal=${req.body && req.body.amountFen != null ? req.body.amountFen : '订单原额'}`)
+    res.json({ ok: true })
+  })
+  app.post('/api/billing/mock-scan', requireAuth, async (req, res) => {
+    await scanPendingOrders()
+    res.json({ ok: true })
   })
 }
 

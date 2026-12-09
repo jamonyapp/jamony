@@ -159,6 +159,8 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                     ))}
                   </div>
                 )}
+                {/* 1209 场4: 不退文案(欢哥定稿原文)——支付按钮正上方显著位; 点支付=确认动作(合规豁免要件) */}
+                <p className="mb-2 text-center text-sm" style={{ color: "#9A9A9A" }}>付费服务为虚拟服务，不支持退款。请确认后再支付。</p>
                 <div className="flex gap-2">
                   {channels.map((c) => (
                     <button key={c} onClick={() => startOrder(c)} disabled={busy}

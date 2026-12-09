@@ -69,6 +69,18 @@ class WechatPayProvider {
     await this.request('POST', `/v3/pay/transactions/out-trade-no/${outTradeNo}/close`, { mchid: this.mchid })
   }
 
+  // 全额退款(1209 场4·admin 工具制): v3 /v3/refund/domestic/refunds
+  // out_refund_no=订单id 幂等; 全额 refund=total=订单原额; request() 对非2xx 自动抛(签名走同一基建)
+  // 受理即算发起成功(status=SUCCESS/PROCESSING); 到账原路(零钱~20min/银行卡~3工作日), 退款资金出自商户可用余额
+  async refundOrder(outTradeNo, amountFen) {
+    const r = await this.request('POST', '/v3/refund/domestic/refunds', {
+      out_trade_no: String(outTradeNo),
+      out_refund_no: String(outTradeNo),
+      amount: { refund: amountFen, total: amountFen, currency: 'CNY' },
+    })
+    return { status: r.status || 'PROCESSING' }
+  }
+
   // 回调: 验签(微信支付公钥) + AES-256-GCM 解密 → 统一结果
   // headers=小写化的请求头; rawBody=原始 body 字符串
   verifyCallback(headers, rawBody) {

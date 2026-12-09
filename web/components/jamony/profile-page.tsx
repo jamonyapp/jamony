@@ -275,6 +275,19 @@ export function ProfilePage({ nickname }: { nickname: string }) {
             </div>
           </section>
 
+          {/* 1209 场4: 会员板块(仅本人可见; 拨闸前产品语义=「限时免费」; 简单显眼, 2027 自动续费开关的预留位就住这里) */}
+          {isSelf && (
+            <section className="mt-6 flex items-center justify-between rounded-[10px] border border-[#1A1A1A] px-4 py-3" style={{ background: "#0D0D0D" }}>
+              <div className="flex items-center gap-2.5">
+                <span className="text-[13px] font-medium text-white">会员</span>
+                <PlanBadge plan={currentUser?.plan} promo={currentUser?.promo} />
+              </div>
+              {!currentUser?.promo && currentUser?.planExpiresAt && (
+                <span className="text-xs" style={{ color: "#8A8A8A" }}>有效期至 {currentUser.planExpiresAt}</span>
+              )}
+            </section>
+          )}
+
           {/* 统计数据区(1123 注销降级: 零数据字段,已注销不渲染) */}
           {!profile.deleted && (
           <section className="mt-8 grid grid-cols-4 gap-3">

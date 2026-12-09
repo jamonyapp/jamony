@@ -46,7 +46,7 @@ async function main() {
   check('下单 ok(qr)', o1.body?.ok === true && o1.body?.payType === 'qr' && /^mock:\/\//.test(o1.body?.payContent || ''), JSON.stringify(o1.body))
   const oid1 = o1.body?.orderId
   const o2 = await api('/api/billing/orders', 'POST', { plan: 'vip', period: 'monthly', channel: 'mock' })
-  check('pending 拒新单', o2.body?.ok === false && (o2.body?.msg || '').includes('待支付订单'), JSON.stringify(o2.body))
+  check('pending 复用(3.5 订单模型: 同通道同档位返同单)', o2.body?.ok === true && String(o2.body?.orderId) === String(oid1), JSON.stringify(o2.body))
   const mp = await api(`/api/billing/mock-pay/${oid1}`, 'POST')
   check('mock 支付落账', mp.body?.ok === true, JSON.stringify(mp.body))
   const q1 = await api(`/api/billing/orders/${oid1}`)
