@@ -382,9 +382,9 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                       <img src="/images/alipay-mark.png" alt="支付宝" className="h-[16px] w-[16px] rounded-[4px]" draggable={false} />
                       <span className="ml-1">扫码支付</span>
                     </div>
-                    {/* 1210 付费协议(欢哥定稿): 非必选纯提醒, 协议名 jamony 玫红可点弹全文 */}
+                    {/* 1210 付费协议(欢哥定稿): 非必选纯提醒, 协议名玫红可点弹全文(右栏窄, 显示名不带jamony防折行——库内正名不变) */}
                     <button onClick={openDoc} className="mt-1 text-[11px]" style={{ color: "#A6A6A6" }}>
-                      开通前请阅读<span style={{ color: "#FF33AA" }}>《jamony 付费会员服务协议》</span>
+                      开通前请阅读<span style={{ color: "#FF33AA" }}>《付费会员服务协议》</span>
                     </button>
                     {error && <p className="mt-2 text-center text-xs" style={{ color: "#FF5C5C" }}>{error}</p>}
                     {error && (
@@ -427,6 +427,8 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
               <button onClick={() => setDocOpen(false)} className="text-lg text-[#9A9A9A] transition-colors hover:text-white">×</button>
             </div>
             <div className="overflow-y-auto px-5 py-4">
+              {/* 1210 欢哥令: 正文区最上方完整标题(居中加大加粗, agreement-doc-page 同款排版) */}
+              <h2 className="mb-2 text-center text-xl font-bold text-white">《jamony 付费会员服务协议》</h2>
               {splitDocTitle(docText).meta && <p className="mb-3 text-center text-xs text-[#A6A6A6]">{splitDocTitle(docText).meta}</p>}
               <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#E0E0E0]">{splitDocTitle(docText).body}</p>
             </div>
