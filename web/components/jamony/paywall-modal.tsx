@@ -2,6 +2,32 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import QRCode from "qrcode"
+
+// 1210 付费协议(与 login-modal 同款轻渲染): markdown 剥井号/加粗星号 + 文档头抽取(标题/版本行居中)
+const plainText = (md: string) => md.replace(/^#{1,6}\s*/gm, "").replace(/\*\*/g, "")
+function splitDocTitle(md: string): { title: string; meta: string; body: string } {
+  const lines = md.split("\n")
+  for (let i = 0; i < lines.length; i++) {
+    const t = lines[i].trim()
+    if (!t) continue
+    if (/^#{1,6}\s+/.test(t)) {
+      let meta = ""
+      let rest = lines.slice(i + 1)
+      for (let j = 0; j < rest.length; j++) {
+        const n = rest[j].trim()
+        if (!n) continue
+        if (/^版本[:：]/.test(plainText(n))) {
+          meta = plainText(n)
+          rest = rest.slice(j + 1)
+        }
+        break
+      }
+      return { title: plainText(t), meta, body: plainText(rest.join("\n").replace(/^\n+/, "")) }
+    }
+    return { title: "", meta: "", body: plainText(md) }
+  }
+  return { title: "", meta: "", body: plainText(md) }
+}
 import { useAuth } from "@/lib/auth-context"
 import { PlanBadge } from "@/components/jamony/plan-badge"
 
@@ -70,6 +96,8 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
   const [busy, setBusy] = useState(false)
   const [scanned, setScanned] = useState(false) // 1210 场6: 已扫码支付中(USERPAYING)→码上蒙版
   const [expired, setExpired] = useState(false) // 1210 欢哥令: 5min轮询超时→码上蒙版「已过期点击刷新」(竞品同款, 点码即换码免切档)
+  const [docOpen, setDocOpen] = useState(false) // 1210 付费协议弹窗(非必选纯提醒, 欢哥定稿)
+  const [docText, setDocText] = useState("")
   const [lastChannel, setLastChannel] = useState("") // 换档自动重下单时沿用用户已选通道(聚合码时代=默认通道)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -155,6 +183,18 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
   const resetPay = () => {
     stopPoll(); setQrDataUrl(""); setPaid(false); setError(""); setScanned(false); setExpired(false)
     startOrder(lastChannel || (channels.includes("wechat_pay") ? "wechat_pay" : channels[0]))
+  }
+
+  // 1210 付费协议(欢哥定稿: 非必选纯提醒, 网易/百度网盘同款): 拉当前版全文弹窗展示(缓存一次)
+  const openDoc = async () => {
+    try {
+      if (!docText) {
+        const r = await fetch("/api/agreements", { credentials: "include" })
+        const d = await r.json()
+        if (d.ok && d.membershipAgreement) setDocText(d.membershipAgreement.content)
+      }
+      setDocOpen(true)
+    } catch { /* 网络失败静默, 点开再试 */ }
   }
 
   if (!open) return null
@@ -342,6 +382,10 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                       <img src="/images/alipay-mark.png" alt="支付宝" className="h-[16px] w-[16px] rounded-[4px]" draggable={false} />
                       <span className="ml-1">扫码支付</span>
                     </div>
+                    {/* 1210 付费协议(欢哥定稿): 非必选纯提醒, 协议名 jamony 玫红可点弹全文 */}
+                    <button onClick={openDoc} className="mt-1 text-[11px]" style={{ color: "#A6A6A6" }}>
+                      开通前请阅读<span style={{ color: "#FF33AA" }}>《jamony 付费会员服务协议》</span>
+                    </button>
                     {error && <p className="mt-2 text-center text-xs" style={{ color: "#FF5C5C" }}>{error}</p>}
                     {error && (
                       <button onClick={() => startOrder(lastChannel || (channels.includes("wechat_pay") ? "wechat_pay" : channels[0]))} className="mt-1 text-xs underline underline-offset-4" style={{ color: "#A6A6A6" }}>
@@ -374,6 +418,21 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
           </>
         )}
       </div>
+      {/* 1210 付费协议全文弹窗(admin 查看弹窗同款排版: 标题+版本行居中/正文 pre-wrap 滚动) */}
+      {docOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-6" onClick={() => setDocOpen(false)}>
+          <div className="flex max-h-[80vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl border border-[#2A2A2A] bg-[#0D0D0D]" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-[#1F1F1F] px-5 py-3">
+              <span className="text-sm font-medium text-white">{splitDocTitle(docText).title || "jamony 付费会员服务协议"}</span>
+              <button onClick={() => setDocOpen(false)} className="text-lg text-[#9A9A9A] transition-colors hover:text-white">×</button>
+            </div>
+            <div className="overflow-y-auto px-5 py-4">
+              {splitDocTitle(docText).meta && <p className="mb-3 text-center text-xs text-[#A6A6A6]">{splitDocTitle(docText).meta}</p>}
+              <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-[#E0E0E0]">{splitDocTitle(docText).body}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

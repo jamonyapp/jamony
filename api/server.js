@@ -1484,8 +1484,8 @@ async function enforceAgreement(req, res, user) {
 // 协议正文(公开·双份): 前端登录弹窗/terms/privacy页共用, admin 发布新版后 60s 内全端跟进
 app.get('/api/agreements', async (req, res) => {
   try {
-    const [ua, pp] = await Promise.all([getCurrentAgreement('user_agreement'), getCurrentAgreement('privacy')])
-    res.json({ ok: true, userAgreement: ua, privacy: pp })
+    const [ua, pp, ma] = await Promise.all([getCurrentAgreement('user_agreement'), getCurrentAgreement('privacy'), getCurrentAgreement('membership_agreement')])
+    res.json({ ok: true, userAgreement: ua, privacy: pp, membershipAgreement: ma })
   } catch (err) {
     console.error('Agreements error:', err.message)
     res.status(500).json({ ok: false, msg: '服务器错误' })
