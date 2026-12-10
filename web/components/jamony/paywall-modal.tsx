@@ -65,13 +65,11 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
   const [tab, setTab] = useState<"free" | "vip" | "svip">("vip")
   const [period, setPeriod] = useState<string>("")
   const [qrDataUrl, setQrDataUrl] = useState("")
-  const [payMsg, setPayMsg] = useState("")
   const [paid, setPaid] = useState(false)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [scanned, setScanned] = useState(false) // 1210 场6: 已扫码支付中(USERPAYING)→码上蒙版
-  const [lastChannel, setLastChannel] = useState("") // 换档自动重下单时沿用用户已选通道
-  const [displayChannel, setDisplayChannel] = useState("wechat_pay") // 渠道行视觉高亮(本地 mock 代打时按点击的 logo 亮)
+  const [lastChannel, setLastChannel] = useState("") // 换档自动重下单时沿用用户已选通道(聚合码时代=默认通道)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const stopPoll = useCallback(() => { if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null } }, [])
@@ -96,13 +94,13 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
       .catch(() => setPlans({ ok: false, promo: true, promoBanner: "限时免费", plans: {} }))
   }, [open, plans])
 
-  useEffect(() => { if (!open) { stopPoll(); setQrDataUrl(""); setPayMsg(""); setPaid(false); setError(""); setBusy(false) } }, [open, stopPoll])
+  useEffect(() => { if (!open) { stopPoll(); setQrDataUrl(""); setPaid(false); setError(""); setBusy(false) } }, [open, stopPoll])
 
   // 1210 场6(欢哥令): 打开即出码——配置加载完(VIP+有价)自动下单渲染二维码, 码随换档/换通道实时刷新(网易云同款)
   useEffect(() => {
     if (!open || !plans || plans.promo) return
     if (tab !== "vip" || !period) return
-    if (qrDataUrl || payMsg || paid || busy || pollRef.current) return
+    if (qrDataUrl || paid || busy || pollRef.current) return
     const ch = channels.includes("wechat_pay") ? "wechat_pay" : channels[0]
     if (ch) startOrder(ch)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,14 +124,9 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
       setQrDataUrl("")
       setScanned(false)
       setLastChannel(channel)
-      setDisplayChannel(channel)
-      if (d.payType === "url") {
-        window.open(d.payContent, "_blank")
-        setPayMsg("已打开支付宝收银台，请在其中完成支付")
-      } else {
-        setQrDataUrl(await QRCode.toDataURL(d.payContent, { width: 180, margin: 1, color: { dark: "#000000", light: "#FFFFFF" } }))
-        setPayMsg("请使用微信扫一扫完成支付")
-      }
+      // 1210 场6·聚合码(欢哥定稿): 双通道合一——码内容=短链页 /pay/:orderId, 微信/支付宝各扫各的
+      // (微信内OAuth→JSAPI直拉 / 支付宝内302唤起, 通道由扫码方定), 不再分渠道出码、不再跳系统浏览器
+      setQrDataUrl(await QRCode.toDataURL(d.payPage || d.payContent, { width: 180, margin: 1, color: { dark: "#000000", light: "#FFFFFF" } }))
       stopPoll()
       pollRef.current = setInterval(async () => {
         try {
@@ -147,14 +140,14 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
           if (q.ok && q.scanned) setScanned(true)
         } catch { /* 轮询瞬断忽略, 下轮再试 */ }
       }, 3000)
-      setTimeout(() => { if (pollRef.current) { stopPoll(); setQrDataUrl(""); setPayMsg(""); setError("支付确认超时，如已付款请稍后刷新查看") } }, 5 * 60 * 1000)
+      setTimeout(() => { if (pollRef.current) { stopPoll(); setQrDataUrl(""); setError("支付确认超时，如已付款请稍后刷新查看") } }, 5 * 60 * 1000)
     } catch {
       setError("网络错误")
     }
     setBusy(false)
   }
 
-  const resetPay = () => { stopPoll(); setQrDataUrl(""); setPayMsg(""); setPaid(false); setError(""); setScanned(false) }
+  const resetPay = () => { stopPoll(); setQrDataUrl(""); setPaid(false); setError(""); setScanned(false) }
 
   if (!open) return null
 
@@ -244,7 +237,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                       <button key={k} disabled={busy} onClick={() => {
                         if (k === period) return
                         setPeriod(k)
-                        if ((qrDataUrl || payMsg) && lastChannel && !busy) startOrder(lastChannel, k) // 1210 场6: 换档静默重下单, 码实时切换(竞品手感)
+                        if ((qrDataUrl) && lastChannel && !busy) startOrder(lastChannel, k) // 1210 场6: 换档静默重下单, 码实时切换(竞品手感)
                         else resetPay()
                       }}
                         className={`relative flex-1 rounded-[10px] border px-3 pb-2.5 pt-3 text-left transition-all active:scale-[0.98] ${selected ? "" : "hover:border-[#3A3A3A]"}`}
@@ -323,8 +316,6 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                           </button>
                         )}
                       </div>
-                    ) : payMsg ? (
-                      <p className="px-2 text-center text-sm leading-relaxed text-white">{payMsg}</p>
                     ) : (
                       <div className="w-full space-y-2">
                         {channels.map((c) => (
@@ -337,24 +328,11 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                       </div>
                     )}
                     {qrDataUrl && (
-                      <div className="mt-2 flex items-center justify-center gap-1 text-[12px]" style={{ color: "#A6A6A6" }}>
-                        {(["wechat_pay", "alipay"] as const).map((c) => {
-                          const cur = displayChannel === c
-                          return (
-                            <button key={c} disabled={busy}
-                              onClick={() => { if (!cur) startOrder(c) }}
-                              className="flex items-center rounded-md p-1 transition-all active:scale-[0.97] disabled:opacity-60"
-                              style={cur ? { background: "rgba(255,255,255,0.08)" } : undefined}>
-                              {c === "wechat_pay" ? (
-                                /* 「微信支付」官方图形(欢哥1210提供官方素材, 绿气泡+对勾镂空透底) */
-                                <img src="/images/wxpay-mark.png" alt="微信支付" className="h-[16px] w-auto" draggable={false} />
-                              ) : (
-                                /* 支付宝官方方形标(欢哥1210提供官方素材, 蓝底白「支」透明四角) */
-                                <img src="/images/alipay-mark.png" alt="支付宝" className="h-[16px] w-[16px] rounded-[4px]" draggable={false} />
-                              )}
-                            </button>
-                          )
-                        })}
+                      <div className="mt-2 flex items-center justify-center gap-1.5 text-[12px]" style={{ color: "#A6A6A6" }}>
+                        {/* 1210 场6·聚合码: 双通道标识纯展示(通道由扫码方定, 不再点击切渠道); 官方素材欢哥1210提供
+                            (微信=绿气泡+对勾镂空透底 / 支付宝=蓝底白「支」透明四角) */}
+                        <img src="/images/wxpay-mark.png" alt="微信支付" className="h-[16px] w-auto" draggable={false} />
+                        <img src="/images/alipay-mark.png" alt="支付宝" className="h-[16px] w-[16px] rounded-[4px]" draggable={false} />
                         <span className="ml-1">扫码支付</span>
                       </div>
                     )}

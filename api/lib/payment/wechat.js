@@ -64,6 +64,27 @@ class WechatPayProvider {
     return { type: 'qr', content: r.code_url }
   }
 
+  // 1210 场6·聚合码: JSAPI 下单(微信内 H5 直拉支付, 无码无跳转) → 调起参数五件套
+  // payer.openid 必填(服务号网页授权 snsapi_base 静默换); 调起签名=RSA-SHA256, 串=appId\ntimeStamp\nnonceStr\npackage\n
+  async createJsapiPayment(order, openid) {
+    const r = await this.request('POST', '/v3/pay/transactions/jsapi', {
+      appid: this.appid,
+      mchid: this.mchid,
+      description: order.description,
+      out_trade_no: String(order.id),
+      notify_url: order.notifyUrl,
+      amount: { total: order.amount, currency: 'CNY' },
+      payer: { openid },
+      time_expire: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    })
+    if (!r.prepay_id) throw new Error(`wechat_pay JSAPI 下单无 prepay_id: ${JSON.stringify(r)}`)
+    const timeStamp = String(Math.floor(Date.now() / 1000))
+    const nonceStr = crypto.randomBytes(16).toString('hex')
+    const pkg = `prepay_id=${r.prepay_id}`
+    const paySign = crypto.createSign('RSA-SHA256').update(`${this.appid}\n${timeStamp}\n${nonceStr}\n${pkg}\n`).sign(this.privateKey, 'base64')
+    return { appId: this.appid, timeStamp, nonceStr, pkg, paySign }
+  }
+
   // 关单(关旧下新/僵尸单清理): 未付单在微信侧作废, 旧码失效防双付
   async closeOrder(outTradeNo) {
     await this.request('POST', `/v3/pay/transactions/out-trade-no/${outTradeNo}/close`, { mchid: this.mchid })

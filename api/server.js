@@ -5178,7 +5178,8 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
       // 1209 终稿(欢哥拍板): 支付宝=PC系统浏览器收银台(url 形态, 壳 3.2.19 setWindowOpenHandler→openExternal 接管 window.open);
       // 长URL顺带入库 pay_url(短链路由 /pay/ 保留, 将来手机场景备用)
       if (pay.type === 'url') await pool.query('UPDATE orders SET pay_url = $2 WHERE id = $1', [id, pay.content])
-      res.json({ ok: true, orderId: id, payType: pay.type, payContent: pay.content })
+      // 1210 场6·聚合码: 码内容=短链页(双通道合一, 微信JSAPI/支付宝302 由 /pay/ 页按UA分流); payContent 保留兼容
+      res.json({ ok: true, orderId: id, payType: pay.type, payContent: pay.content, payPage: `${PUBLIC_API_BASE}/pay/${id}` })
     } catch (e) {
       console.error(`[billing] 渠道下单失败 order=${id}:`, e.message)
       await pool.query("UPDATE orders SET status='closed' WHERE id=$1", [id])
@@ -5190,16 +5191,87 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
   }
 })
 
-// 支付短链(公开, 不requireAuth——手机浏览器无登录态; nginx /pay/ 直通 api 绕开 web 层 UA 边墙):
-// pending 单 → 302 渠道支付URL(支付宝收银台); 已付/不存在 → 官网
+// 支付短链(公开, 不requireAuth——手机扫码无登录态; nginx /pay/ 直通 api 绕开 web 层 UA 边墙)
+// 1210 场6·聚合码三臂: 微信内→OAuth静默拿openid→JSAPI直拉支付; 支付宝内→渠道改绑alipay→302支付链接(1210实弹验=唤起支付);
+// 其他浏览器→兜底引导页。已付/不存在 → 官网
+// ⭐渠道改绑=同单同号切换(非关旧开新): orderId恒定=码不变+PC端轮询不变; 两渠道独立账本同out_trade_no合法
+//   防双付: 改绑前查旧渠道单(已付则不改绑)+关旧渠道单; DB改绑仅限pending
+async function switchOrderChannel(order, target) {
+  if (order.channel === target) return order
+  const pvOld = PAYMENT_PROVIDERS[order.channel]
+  if (pvOld && pvOld.queryOrder) {
+    const q = await pvOld.queryOrder(order.id)
+    if (q.paid) return { ...order, alreadyPaid: true }
+  }
+  if (pvOld && pvOld.closeOrder) {
+    try { await pvOld.closeOrder(order.id) } catch (e) { console.warn(`[pay] 改绑关旧渠道单失败 order=${order.id}:`, e.message) }
+  }
+  const u = await pool.query("UPDATE orders SET channel=$2 WHERE id=$1 AND status='pending' RETURNING channel", [String(order.id), target])
+  if (!u.rows.length) return { ...order, alreadyPaid: true } // 竞态: 改绑瞬间已付, 照已付处理
+  return { ...order, channel: target }
+}
+
+// 微信 OAuth(snsapi_base 静默)换 openid: appid/secret=服务号(网页授权域名已配 app.jamonyapp.com)
+async function wxOauthOpenid(code) {
+  const r = await fetch(`https://api.weixin.qq.com/sns/oauth2/access_token?appid=${process.env.WX_APPID}&secret=${process.env.WX_APPSECRET}&code=${encodeURIComponent(code)}&grant_type=authorization_code`)
+  const t = await r.json().catch(() => ({}))
+  return t.openid || null
+}
+
+// 极简 H5(纯黑品牌底): 微信调起页 + 通用兜底页。重试一律 location.pathname(去 code——OAuth code 一次性, reload 带 code=死循环)
+function payH5({ title, body, script }) {
+  return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${title}</title></head>
+<body style="margin:0;background:#000;color:#fff;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center">
+<div style="text-align:center;padding:32px 24px;max-width:420px;width:100%">${body}${script || ''}</div></body></html>`
+}
+
 app.get('/pay/:orderId', async (req, res) => {
+  const home = () => res.redirect(302, 'https://jamonyapp.com/')
   try {
-    const r = await pool.query('SELECT pay_url, status FROM orders WHERE id = $1::bigint', [String(req.params.orderId)])
-    const row = r.rows[0]
-    if (row && row.pay_url && row.status === 'pending') return res.redirect(302, row.pay_url)
-    res.redirect(302, 'https://jamonyapp.com/')
+    const r = await pool.query("SELECT id, plan, period, amount, channel, status FROM orders WHERE id = $1::bigint", [String(req.params.orderId)])
+    const o = r.rows[0]
+    if (!o || o.status !== 'pending') return home()
+    const ua = String(req.headers['user-agent'] || '')
+    const cfg = await getBillingConfig()
+    const description = `jamony ${cfg.plans[o.plan] ? cfg.plans[o.plan].name : o.plan}(${PERIOD_LABEL[o.period] || o.period})`
+    const amountYuan = (o.amount / 100).toFixed(2).replace(/\.?0+$/, '') // 1.50→"1.5", 59.00→"59"
+
+    // 微信内: OAuth 静默授权 → JSAPI 直拉
+    if (/MicroMessenger/i.test(ua)) {
+      if (!req.query.code) {
+        const redirect = encodeURIComponent(`${PUBLIC_API_BASE}/pay/${o.id}`)
+        return res.redirect(302, `https://open.weixin.qq.com/connect/oauth2/authorize?appid=${process.env.WX_APPID}&redirect_uri=${redirect}&response_type=code&scope=snsapi_base&state=${o.id}#wechat_redirect`)
+      }
+      const openid = await wxOauthOpenid(String(req.query.code))
+      if (!openid) return res.status(502).send(payH5({ title: 'jamony 支付', body: '<p style="font-size:16px;line-height:1.7">支付发起超时，<span style="text-decoration:underline" onclick="location.href=location.pathname">请点击重试</span>。</p>' }))
+      const cur = await switchOrderChannel(o, 'wechat_pay')
+      if (cur.alreadyPaid) return home()
+      const pay = await PAYMENT_PROVIDERS.wechat_pay.createJsapiPayment({ id: o.id, amount: o.amount, description, notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/wechat_pay` }, openid)
+      const jsapi = JSON.stringify({ appId: pay.appId, timeStamp: pay.timeStamp, nonceStr: pay.nonceStr, package: pay.pkg, signType: 'RSA', paySign: pay.paySign })
+      return res.send(payH5({
+        title: 'jamony 支付',
+        body: `<p style="font-size:15px;color:#A6A6A6;margin:0 0 4px">${description}</p><p style="font-size:34px;font-weight:700;margin:0 0 24px">¥${amountYuan}</p><p id="st" style="font-size:15px;color:#A6A6A6">正在唤起微信支付…</p>`,
+        script: `<script>function onBack(r){var s=document.getElementById('st');if(r&&r.err_msg==='get_brand_wcpay_request:ok'){s.textContent='支付成功。';s.style.color='#7BE495'}else{s.textContent='支付未完成，点击此处重试';s.style.color='#fff';s.onclick=function(){location.href=location.pathname}}}function fire(){WeixinJSBridge.invoke('getBrandWCPayRequest',${jsapi},onBack)}if(typeof WeixinJSBridge==='undefined'){document.addEventListener('WeixinJSBridgeReady',fire,false)}else{fire()}</script>`,
+      }))
+    }
+
+    // 支付宝内: 渠道改绑 alipay → 302 支付链接(1210 实弹: 唤起支付)
+    if (/AlipayClient/i.test(ua)) {
+      const cur = await switchOrderChannel(o, 'alipay')
+      if (cur.alreadyPaid) return home()
+      const pay = await PAYMENT_PROVIDERS.alipay.createPayment({ id: o.id, amount: o.amount, description, notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/alipay` })
+      await pool.query('UPDATE orders SET pay_url = $2 WHERE id = $1', [String(o.id), pay.content])
+      return res.redirect(302, pay.content)
+    }
+
+    // 其他浏览器: 兜底引导页(系统相机扫了码/PC直接打开)
+    return res.send(payH5({
+      title: 'jamony 支付',
+      body: `<p style="font-size:15px;color:#A6A6A6;margin:0 0 4px">${description}</p><p style="font-size:34px;font-weight:700;margin:0 0 24px">¥${amountYuan}</p><p style="font-size:15px;color:#fff;line-height:1.8">请使用微信或支付宝扫描二维码。</p>`,
+    }))
   } catch (e) {
-    res.redirect(302, 'https://jamonyapp.com/')
+    console.error(`[pay] /pay/${req.params.orderId} error:`, e.message)
+    return home()
   }
 })
 
