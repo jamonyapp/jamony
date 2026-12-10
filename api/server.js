@@ -5200,8 +5200,14 @@ async function switchOrderChannel(order, target) {
   if (order.channel === target) return order
   const pvOld = PAYMENT_PROVIDERS[order.channel]
   if (pvOld && pvOld.queryOrder) {
-    const q = await pvOld.queryOrder(order.id)
-    if (q.paid) return { ...order, alreadyPaid: true }
+    try {
+      const q = await pvOld.queryOrder(order.id)
+      if (q.paid) return { ...order, alreadyPaid: true }
+    } catch (e) {
+      // 1210 聚合码架构(渠道延迟下单): 渠道侧无单(ORDER_NOT_EXIST 404)=从未扫码, 正常态视为未付放行改绑——
+      // 此前无容错=支付宝扫微信默认单必炸404进catch跳官网(欢哥实弹抓获); 防双付兜底=下方closeOrder旧渠道+回调幂等金额校验
+      console.warn(`[pay] 改绑查旧渠道单失败(视为未付) order=${order.id}(${order.channel}):`, e.message)
+    }
   }
   if (pvOld && pvOld.closeOrder) {
     try { await pvOld.closeOrder(order.id) } catch (e) { console.warn(`[pay] 改绑关旧渠道单失败 order=${order.id}:`, e.message) }

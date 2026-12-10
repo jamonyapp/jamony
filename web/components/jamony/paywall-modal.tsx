@@ -320,7 +320,8 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                         <img src={qrDataUrl} alt="支付二维码" className="h-[140px] w-[140px] rounded-[10px] bg-white p-1" />
                         {scanned && !expired && (
                           <button onClick={resetPay} className="absolute -inset-[3px] flex flex-col items-center justify-center rounded-[13px] bg-black/85 text-center">
-                            <span className="px-3 text-xs leading-relaxed text-white">支付中，如遇问题，<br />请点击二维码刷新后重试</span>
+                            <span className="block px-3 text-base text-white">支付中</span>
+                            <span className="mt-1 block px-3 text-xs leading-relaxed text-white">如遇问题请点击<br />二维码刷新重试</span>
                           </button>
                         )}
                         {expired && (
