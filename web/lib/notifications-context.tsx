@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { useAuth } from "@/lib/auth-context"
 
 export type Notif = {
@@ -38,8 +38,9 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(nul
 // 全局通知 store：unreadCount 30s 轮询（红点），列表按需拉（点开抽屉）。
 // 站内被动通知，无推送/dock红点（"不烦人"哲学）。边界：只同步自己操作；别人产生通知靠轮询发现。
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const { loggedIn } = useAuth()
+  const { loggedIn, refreshUser } = useAuth()
   const [unreadCount, setUnreadCount] = useState(0)
+  const prevBillingRefund = useRef(false) // 1210: billing_refund 上升沿触发一次身份刷新(防重复刷)
 
   const refreshUnread = useCallback(() => {
     if (!loggedIn) { setUnreadCount(0); return }
@@ -54,9 +55,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         if (r.ok) return r.json()
         return null
       })
-      .then((data) => { if (data && data.ok) setUnreadCount(data.count) })
+      .then((data) => {
+        if (data && data.ok) {
+          setUnreadCount(data.count)
+          // 1210 欢哥令: 退款站内信到达(上升沿)→全局身份自动回翻——旧vip缓存期前端墙失明(点创建房间不拦)被欢哥实弹抓获;
+          // 30s 轮询即信号通道, 延迟≤一周期; 通知已读后标志回落, 下次退款再触发新沿
+          const br = !!data.billingRefund
+          if (br && !prevBillingRefund.current) refreshUser()
+          prevBillingRefund.current = br
+        }
+      })
       .catch(() => {})
-  }, [loggedIn])
+  }, [loggedIn, refreshUser])
 
   useEffect(() => {
     refreshUnread()

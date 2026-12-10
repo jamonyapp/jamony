@@ -889,15 +889,19 @@ async function settleOrder(orderId, fact) {
     const days = PERIOD_DAYS[period] || 30
     // 同 plan 有效订阅=顺延; 否则新行(source=purchase, order_id 关联)
     const ext = await client.query(
-      "UPDATE user_subscriptions SET period_end = period_end + ($3 || ' days')::interval WHERE user_id=$1 AND plan=$2 AND status='active' AND period_end > NOW() RETURNING id",
+      "UPDATE user_subscriptions SET period_end = period_end + ($3 || ' days')::interval WHERE user_id=$1 AND plan=$2 AND status='active' AND period_end > NOW() RETURNING id, period_end",
       [user_id, plan, String(days)]
     )
+    let endDate
     if (ext.rows.length === 0) {
-      await client.query(
+      const ins = await client.query(
         `INSERT INTO user_subscriptions (id, user_id, plan, status, period_start, period_end, auto_renew, source, order_id)
-         VALUES ($1, $2, $3, 'active', NOW(), NOW() + ($4 || ' days')::interval, false, 'purchase', $5)`,
+         VALUES ($1, $2, $3, 'active', NOW(), NOW() + ($4 || ' days')::interval, false, 'purchase', $5) RETURNING period_end`,
         [nextId(), user_id, plan, String(days), orderId]
       )
+      endDate = ins.rows[0].period_end
+    } else {
+      endDate = ext.rows[0].period_end
     }
     await client.query('COMMIT')
     // 付费=即时生效: 清该用户 60s 缓存(封号 60s 语义不适用于「用户在场等结果」的付费场景, 下一请求即携新档)
@@ -905,6 +909,14 @@ async function settleOrder(orderId, fact) {
     restrictionCache.delete(String(user_id))
     restrictionCache.delete(Number(user_id))
     console.log(`[billing] 订单落账: order=${orderId} user=${user_id} plan=${plan} ${period} 顺延=${ext.rows.length > 0}`)
+    // 1210 欢哥令: 付费开通站内信(仪式感; 禁聚合每笔独立; 档位名动态=SVIP上线自动适配)
+    try {
+      const cfgBC = await getBillingConfig()
+      const planName = (cfgBC.plans && cfgBC.plans[plan] && cfgBC.plans[plan].name) || plan
+      const d = new Date(endDate)
+      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+      createNotification({ recipientId: Number(user_id), type: 'billing_paid', message: `您的 ${planName} 已开通，有效期至 ${dateStr}，玩得开心！` })
+    } catch (ne) { console.error('[billing] 开通通知失败:', ne.message) }
     return { done: true }
   } catch (e) {
     await client.query('ROLLBACK')
@@ -960,7 +972,7 @@ async function doRefundBookkeeping(orderId) {
   try {
     await client.query('BEGIN')
     const upd = await client.query(
-      "UPDATE orders SET status='refunded', refunded_at=NOW() WHERE id=$1 AND status='paid' RETURNING user_id",
+      "UPDATE orders SET status='refunded', refunded_at=NOW() WHERE id=$1 AND status='paid' RETURNING user_id, plan",
       [orderId]
     )
     if (upd.rows.length === 0) { await client.query('ROLLBACK'); return { done: false, reason: 'race-lost' } }
@@ -969,6 +981,12 @@ async function doRefundBookkeeping(orderId) {
     await client.query('COMMIT')
     restrictionCache.delete(String(userId))  // 双键型清缓存(node-pg bigint 判例)
     restrictionCache.delete(Number(userId))
+    // 1210 欢哥令: 退款站内信(真退/标记已退两路同款; 档位名动态)
+    try {
+      const cfgBC = await getBillingConfig()
+      const planName = (cfgBC.plans && cfgBC.plans[upd.rows[0].plan] && cfgBC.plans[upd.rows[0].plan].name) || upd.rows[0].plan
+      createNotification({ recipientId: Number(userId), type: 'billing_refund', message: `您的订单已退款，${planName}权益已收回。` })
+    } catch (ne) { console.error('[billing] 退款通知失败:', ne.message) }
     return { done: true, userId }
   } catch (e) {
     await client.query('ROLLBACK')
@@ -5828,7 +5846,7 @@ app.delete('/api/notices/:id', requireAuth, async (req, res) => {
 // 例外(1023 七件套①⑤): restriction(处罚)/appeal_result(申诉回执)不聚合——每次都是独立事件且文案各异,
 // 合并会保留旧文案吞掉新事件(watch→restricted 连续升级时解封日期文案曾因此丢失, 实测抓到)
 // 1106判例: system也须独立成条——恢复展示等系统通知被聚合吞文案(同1023家族bug); system语义=离散消息从不该聚合
-const NO_AGGREGATE_TYPES = new Set(['restriction', 'system', 'appeal_result', 'report_result', 'content_takedown'])
+const NO_AGGREGATE_TYPES = new Set(['restriction', 'system', 'appeal_result', 'report_result', 'content_takedown', 'billing_paid', 'billing_refund'])
 async function createNotification({ recipientId, type, noticeId, commentId, workId, workCommentId, actorId, actorNickname, message }) {
   if (!recipientId || recipientId === actorId) return
   try {
@@ -6221,7 +6239,9 @@ app.get('/api/notifications', requireAuth, async (req, res) => {
 app.get('/api/notifications/unread-count', requireAuth, async (req, res) => {
   try {
     const r = await pool.query('SELECT COUNT(*) AS c FROM notifications WHERE recipient_user_id=$1 AND read_at IS NULL', [req.userId])
-    res.json({ ok: true, count: parseInt(r.rows[0].c) })
+    // 1210 欢哥令: 退款站内信=身份回翻信号载体(客户端旧vip缓存期前端墙失明, 欢哥实弹抓获)——前端见此标志上升沿即refreshUser
+    const b = await pool.query("SELECT EXISTS(SELECT 1 FROM notifications WHERE recipient_user_id=$1 AND read_at IS NULL AND type='billing_refund') AS e", [req.userId])
+    res.json({ ok: true, count: parseInt(r.rows[0].c), billingRefund: b.rows[0].e })
   } catch (err) {
     console.error('Unread count error:', err)
     res.status(500).json({ ok: false, msg: '服务器错误' })
