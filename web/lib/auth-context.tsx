@@ -39,6 +39,8 @@ type AuthContextType = {
   resetPassword: (phone: string, code: string, newPassword: string) => Promise<string | null>
   logout: () => void
   updateUser: (data: Partial<UserInfo>) => void
+  // 1210 聚合码: 付款后全局身份自动翻面(徽章/plan即时更新, 免整窗刷新)
+  refreshUser: () => Promise<void>
   showLoginModal: boolean
   setShowLoginModal: (v: boolean) => void
 }
@@ -194,8 +196,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.location.href = "/login"
   }, [user])
 
+  // 1210 聚合码: 重拉 me——付款落账后调, 全局 user/plan 即时翻面(徽章/收银台头行三态同步), 免整窗刷新
+  const refreshUser = useCallback(async () => {
+    try {
+      const r = await fetch("/api/me", { credentials: "include" })
+      const data = await r.json()
+      if (data && data.ok) {
+        setUser(data.user)
+        localStorage.setItem("jamony_user", JSON.stringify(data.user))
+      }
+    } catch { /* 静默: 失败留待下次自然刷新 */ }
+  }, [])
+
   return (
-    <AuthContext.Provider value={{ user, loggedIn: !!user, ready, login, loginWithSms, sendSmsCode, resetPassword, updateUser, logout, showLoginModal, setShowLoginModal }}>
+    <AuthContext.Provider value={{ user, loggedIn: !!user, ready, login, loginWithSms, sendSmsCode, resetPassword, updateUser, logout, refreshUser, showLoginModal, setShowLoginModal }}>
       {children}
     </AuthContext.Provider>
   )

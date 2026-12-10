@@ -935,7 +935,14 @@ async function scanPendingOrders() {
           console.log(`[billing] 僵尸单清理: order=${row.id}(${row.channel}) 未付超15min 已关`)
         }
       } catch (e) {
-        console.error(`[billing] 掉单补偿查单失败 order=${row.id}:`, e.message)
+        // 1210 聚合码架构: 客户端下单不再预下渠道单——渠道404=从未扫码(正常态), 超龄直接DB收(渠道无单零资金风险);
+        // 仅 404 收(HTTP 404=ORDERNOTEXIST), 其他错(网络抖动)=不动单防误关(关了=扫码付款中误伤, 资损客诉)
+        if (row.stale && /HTTP 404/.test(String(e.message))) {
+          await pool.query("UPDATE orders SET status='closed' WHERE id=$1 AND status='pending'", [row.id])
+          console.log(`[billing] 僵尸单清理: order=${row.id}(${row.channel}) 渠道无单未扫超15min 已关`)
+        } else {
+          console.error(`[billing] 掉单补偿查单失败 order=${row.id}:`, e.message)
+        }
       }
     }
   } catch (e) {
@@ -5169,27 +5176,20 @@ app.post('/api/billing/orders', requireAuth, async (req, res) => {
         [id, req.userId, plan, period, amount, channel]
       )
     }
-    try {
-      const pay = await pv.createPayment({
-        id, amount,
-        description: `jamony ${p.name}(${PERIOD_LABEL[period] || period})`,
-        notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/${channel}`,
-      })
-      // 1209 终稿(欢哥拍板): 支付宝=PC系统浏览器收银台(url 形态, 壳 3.2.19 setWindowOpenHandler→openExternal 接管 window.open);
-      // 长URL顺带入库 pay_url(短链路由 /pay/ 保留, 将来手机场景备用)
-      if (pay.type === 'url') await pool.query('UPDATE orders SET pay_url = $2 WHERE id = $1', [id, pay.content])
-      // 1210 场6·聚合码: 码内容=短链页(双通道合一, 微信JSAPI/支付宝302 由 /pay/ 页按UA分流); payContent 保留兼容
-      res.json({ ok: true, orderId: id, payType: pay.type, payContent: pay.content, payPage: `${PUBLIC_API_BASE}/pay/${id}` })
-    } catch (e) {
-      console.error(`[billing] 渠道下单失败 order=${id}:`, e.message)
-      await pool.query("UPDATE orders SET status='closed' WHERE id=$1", [id])
-      res.status(502).json({ ok: false, msg: '支付渠道暂时不可用，请稍后再试' })
-    }
+    // 1210 聚合码架构修正(微信JSAPI首弹400「请求重入参数不一致」实弹抓获): 客户端下单**不再预下渠道单**——
+    // 码合一后渠道扫码前未知, 渠道侧下单延迟到 /pay/ 按扫码环境发起(微信JSAPI/支付宝page.pay);
+    // 否则同 out_trade_no 先 Native 后 JSAPI 参数不同=微信v3必400。pay_url 字段保留给 /pay 支付宝臂回写。
+    // (渠道侧无单的 pending: 轮询 queryOrder 404 静默; reaper 404+超龄直接DB收; 详见各自处理)
+    BILLING_SCANNED.delete(String(id)) // 1210: 重新出码(新单/复用)清「已扫」信标——旧信标残留=蒙版幽灵自动回(欢哥实弹抓获: 刷新码/重开弹窗几秒后蒙版自现)
+    res.json({ ok: true, orderId: id, payPage: `${PUBLIC_API_BASE}/pay/${id}` })
   } catch (err) {
     console.error('Create billing order error:', err)
     res.status(500).json({ ok: false, msg: '服务器错误' })
   }
 })
+
+// 1210 微信枪实弹抓获: JSAPI「唤起」无渠道态(单子仍 NOTPAY)——/pay 微信页打开即打信标, 轮询据此出「支付中」蒙版
+const BILLING_SCANNED = new Map() // orderId → 打点时间戳; 5min TTL 懒清(单寿命15min, 蒙版窗口足够); 内存态重启即清=无残留
 
 // 支付短链(公开, 不requireAuth——手机扫码无登录态; nginx /pay/ 直通 api 绕开 web 层 UA 边墙)
 // 1210 场6·聚合码三臂: 微信内→OAuth静默拿openid→JSAPI直拉支付; 支付宝内→渠道改绑alipay→302支付链接(1210实弹验=唤起支付);
@@ -5228,7 +5228,7 @@ function payH5({ title, body, script }) {
 app.get('/pay/:orderId', async (req, res) => {
   const home = () => res.redirect(302, 'https://jamonyapp.com/')
   try {
-    const r = await pool.query("SELECT id, plan, period, amount, channel, status FROM orders WHERE id = $1::bigint", [String(req.params.orderId)])
+    const r = await pool.query("SELECT id, plan, period, amount, channel, status, created_at FROM orders WHERE id = $1::bigint", [String(req.params.orderId)])
     const o = r.rows[0]
     if (!o || o.status !== 'pending') return home()
     const ua = String(req.headers['user-agent'] || '')
@@ -5246,7 +5246,8 @@ app.get('/pay/:orderId', async (req, res) => {
       if (!openid) return res.status(502).send(payH5({ title: 'jamony 支付', body: '<p style="font-size:16px;line-height:1.7">支付发起超时，<span style="text-decoration:underline" onclick="location.href=location.pathname">请点击重试</span>。</p>' }))
       const cur = await switchOrderChannel(o, 'wechat_pay')
       if (cur.alreadyPaid) return home()
-      const pay = await PAYMENT_PROVIDERS.wechat_pay.createJsapiPayment({ id: o.id, amount: o.amount, description, notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/wechat_pay` }, openid)
+      const pay = await PAYMENT_PROVIDERS.wechat_pay.createJsapiPayment({ id: o.id, amount: o.amount, description, notifyUrl: `${PUBLIC_API_BASE}/api/billing/callback/wechat_pay`, timeExpire: new Date(new Date(o.created_at).getTime() + 15 * 60 * 1000).toISOString() }, openid)
+      BILLING_SCANNED.set(String(o.id), Date.now()) // 页面已开在微信内(JSAPI 参数已出)=「已扫码」强信号
       const jsapi = JSON.stringify({ appId: pay.appId, timeStamp: pay.timeStamp, nonceStr: pay.nonceStr, package: pay.pkg, signType: 'RSA', paySign: pay.paySign })
       return res.send(payH5({
         title: 'jamony 支付',
@@ -5283,15 +5284,22 @@ app.get('/api/billing/orders/:id', requireAuth, async (req, res) => {
     if (!o || String(o.user_id) !== String(req.userId)) return res.status(404).json({ ok: false, msg: '订单不存在' })
     const body = { ok: true, order: { id: String(o.id), plan: o.plan, period: o.period, amount: o.amount, channel: o.channel, status: o.status } }
     if (o.status === 'paid') body.plan = await getActivePlan(req.userId)
-    // 1210 场6: 透出「已扫码支付中」(微信 USERPAYING/支付宝 WAIT_BUYER_PAY)——前端据此盖「支付中」蒙版(竞品同款手法)
+    // 1210 场6: 透出「已扫码支付中」——前端据此盖「支付中」蒙版(竞品同款手法)
+    // 信号两源: ①渠道态(微信 USERPAYING/支付宝 WAIT_BUYER_PAY——支付宝开收银台即报) ②内存信标(微信JSAPI「唤起」无渠道态
+    // 仍 NOTPAY, 1210微信枪实弹抓获; /pay 微信页打开即打信标=页面开在微信内已是强信号), 5min TTL 懒清
     if (o.status === 'pending') {
-      const pv = PAYMENT_PROVIDERS[o.channel]
-      if (pv && pv.queryOrder) {
-        try {
+      let scannedHit = false
+      try {
+        const pv = PAYMENT_PROVIDERS[o.channel]
+        if (pv && pv.queryOrder) {
           const q = await pv.queryOrder(o.id)
-          if (!q.paid && (q.tradeState === 'USERPAYING' || q.tradeState === 'WAIT_BUYER_PAY')) body.scanned = true
-        } catch (e) { /* 查单瞬断不影响轮询主路 */ }
-      }
+          if (!q.paid && (q.tradeState === 'USERPAYING' || q.tradeState === 'WAIT_BUYER_PAY')) scannedHit = true
+        }
+      } catch (e) { /* 查单瞬断/渠道无单(未扫码)不影响轮询主路 */ }
+      const sig = BILLING_SCANNED.get(String(o.id))
+      if (sig && Date.now() - sig < 5 * 60 * 1000) scannedHit = true
+      else if (sig) BILLING_SCANNED.delete(String(o.id))
+      if (scannedHit) body.scanned = true
     }
     res.json(body)
   } catch (err) {

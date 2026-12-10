@@ -66,6 +66,8 @@ class WechatPayProvider {
 
   // 1210 场6·聚合码: JSAPI 下单(微信内 H5 直拉支付, 无码无跳转) → 调起参数五件套
   // payer.openid 必填(服务号网页授权 snsapi_base 静默换); 调起签名=RSA-SHA256, 串=appId\ntimeStamp\nnonceStr\npackage\n
+  // ⭐time_expire 锚定订单 created_at+15m(调用方传 order.timeExpire): 同单重入(复用单重扫)参数恒同=微信v3幂等放行;
+  //   用 now 锚定则每次重扫时间漂移→「请求重入参数不一致」400(1210 微信枪首弹实弹抓获)
   async createJsapiPayment(order, openid) {
     const r = await this.request('POST', '/v3/pay/transactions/jsapi', {
       appid: this.appid,
@@ -75,7 +77,7 @@ class WechatPayProvider {
       notify_url: order.notifyUrl,
       amount: { total: order.amount, currency: 'CNY' },
       payer: { openid },
-      time_expire: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      time_expire: order.timeExpire || new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     })
     if (!r.prepay_id) throw new Error(`wechat_pay JSAPI 下单无 prepay_id: ${JSON.stringify(r)}`)
     const timeStamp = String(Math.floor(Date.now() / 1000))

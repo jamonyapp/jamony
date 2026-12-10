@@ -51,7 +51,7 @@ type PlansResp = {
   channels?: string[]
 }
 
-const CHANNEL_LABEL: Record<string, string> = { wechat_pay: "微信支付", alipay: "支付宝", mock: "模拟支付(测试)" }
+const CHANNEL_LABEL: Record<string, string> = { wechat_pay: "微信支付", alipay: "支付宝", mock: "模拟支付(测试)" } // 1210: 渠道双按钮已删, 留档备用
 
 
 export function PaywallModal({ open, onClose, reason, onPaid }: {
@@ -60,7 +60,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
   reason?: string
   onPaid?: () => void
 }) {
-  const { user } = useAuth()
+  const { user, refreshUser } = useAuth()
   const [plans, setPlans] = useState<PlansResp | null>(null)
   const [tab, setTab] = useState<"free" | "vip" | "svip">("vip")
   const [period, setPeriod] = useState<string>("")
@@ -69,6 +69,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [scanned, setScanned] = useState(false) // 1210 场6: 已扫码支付中(USERPAYING)→码上蒙版
+  const [expired, setExpired] = useState(false) // 1210 欢哥令: 5min轮询超时→码上蒙版「已过期点击刷新」(竞品同款, 点码即换码免切档)
   const [lastChannel, setLastChannel] = useState("") // 换档自动重下单时沿用用户已选通道(聚合码时代=默认通道)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
@@ -94,7 +95,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
       .catch(() => setPlans({ ok: false, promo: true, promoBanner: "限时免费", plans: {} }))
   }, [open, plans])
 
-  useEffect(() => { if (!open) { stopPoll(); setQrDataUrl(""); setPaid(false); setError(""); setBusy(false) } }, [open, stopPoll])
+  useEffect(() => { if (!open) { stopPoll(); setQrDataUrl(""); setPaid(false); setError(""); setBusy(false); setScanned(false); setExpired(false) } }, [open, stopPoll])
 
   // 1210 场6(欢哥令): 打开即出码——配置加载完(VIP+有价)自动下单渲染二维码, 码随换档/换通道实时刷新(网易云同款)
   useEffect(() => {
@@ -123,6 +124,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
       if (!d.ok) { setError(d.msg || "下单失败"); setBusy(false); return }
       setQrDataUrl("")
       setScanned(false)
+      setExpired(false)
       setLastChannel(channel)
       // 1210 场6·聚合码(欢哥定稿): 双通道合一——码内容=短链页 /pay/:orderId, 微信/支付宝各扫各的
       // (微信内OAuth→JSAPI直拉 / 支付宝内302唤起, 通道由扫码方定), 不再分渠道出码、不再跳系统浏览器
@@ -136,18 +138,24 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
             stopPoll()
             setPaid(true)
             onPaid?.()
+            refreshUser() // 1210: 全局身份自动翻面(徽章/plan即时, 免整窗刷新)
           }
           if (q.ok && q.scanned) setScanned(true)
         } catch { /* 轮询瞬断忽略, 下轮再试 */ }
       }, 3000)
-      setTimeout(() => { if (pollRef.current) { stopPoll(); setQrDataUrl(""); setError("支付确认超时，如已付款请稍后刷新查看") } }, 5 * 60 * 1000)
+      // 1210 欢哥令: 超时不撤码——码上盖「已过期点击刷新」蒙版(竞品同款); 点击重新下单=复用窗口内同单/过期关旧下新, 免切档绕圈
+      setTimeout(() => { if (pollRef.current) { stopPoll(); setExpired(true) } }, 5 * 60 * 1000)
     } catch {
       setError("网络错误")
     }
     setBusy(false)
   }
 
-  const resetPay = () => { stopPoll(); setQrDataUrl(""); setPaid(false); setError(""); setScanned(false) }
+  // 1210 修复: 点击「支付中」蒙版=重置+立即重新下单(旧版仅清状态靠渠道按钮重启, 按钮已删=死胡同——欢哥实弹抓获: 旧码没了新码不出)
+  const resetPay = () => {
+    stopPoll(); setQrDataUrl(""); setPaid(false); setError(""); setScanned(false); setExpired(false)
+    startOrder(lastChannel || (channels.includes("wechat_pay") ? "wechat_pay" : channels[0]))
+  }
 
   if (!open) return null
 
@@ -300,7 +308,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                   <div className="pt-1 text-center">
                     <p className="text-xs" style={{ color: "#A6A6A6" }}>{PERIOD_LABEL[period] || ""} VIP</p>
                     <p className="mt-0.5 text-2xl font-bold" style={{ color: TAB_THEME[tab].color }}>
-                      ¥{currentPrice != null ? (currentPrice / 100).toFixed(currentPrice % 100 === 0 ? 0 : 2) : "—"}
+                      ¥ {currentPrice != null ? (currentPrice / 100).toFixed(currentPrice % 100 === 0 ? 0 : 2) : "—"}
                     </p>
                     {/* 1209 场4定稿+欢哥令: 高亮白、支付按钮上方显著位; 点支付=确认动作(合规豁免要件) */}
                     <p className="mt-2 text-center text-xs text-white">付费服务为虚拟服务，不支持退款。请确认后再支付。</p>
@@ -310,32 +318,29 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
                     {qrDataUrl ? (
                       <div className="relative">
                         <img src={qrDataUrl} alt="支付二维码" className="h-[140px] w-[140px] rounded-[10px] bg-white p-1" />
-                        {scanned && (
-                          <button onClick={resetPay} className="absolute inset-0 flex flex-col items-center justify-center rounded-[10px] bg-black/70 text-center">
+                        {scanned && !expired && (
+                          <button onClick={resetPay} className="absolute -inset-[3px] flex flex-col items-center justify-center rounded-[13px] bg-black/85 text-center">
                             <span className="px-3 text-xs leading-relaxed text-white">支付中，如遇问题，<br />请点击二维码刷新后重试</span>
+                          </button>
+                        )}
+                        {expired && (
+                          <button onClick={() => startOrder(lastChannel || (channels.includes("wechat_pay") ? "wechat_pay" : channels[0]))} className="absolute -inset-[3px] flex flex-col items-center justify-center rounded-[13px] bg-black/85 text-center">
+                            <span className="px-3 text-xs leading-relaxed text-white">二维码已过期<br />点击刷新</span>
                           </button>
                         )}
                       </div>
                     ) : (
-                      <div className="w-full space-y-2">
-                        {channels.map((c) => (
-                          <button key={c} onClick={() => startOrder(c)} disabled={busy}
-                            className="w-full rounded-[10px] px-3 py-2 text-sm font-medium text-white transition-all active:scale-[0.97] disabled:opacity-50"
-                            style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}>
-                            {CHANNEL_LABEL[c] || c}
-                          </button>
-                        ))}
-                      </div>
+                      // 1210 场6·欢哥令: 删渠道双按钮(场3"双按钮先通"历史形态, 聚合码时代打开即自动下单=只剩闪现占位无功能);
+                      // 码区固定 140×140 骨架格, 码到即填同格零跳动(不加载-渲染-占位三段变)
+                      <div className="h-[140px] w-[140px] rounded-[10px] bg-white/5" />
                     )}
-                    {qrDataUrl && (
-                      <div className="mt-2 flex items-center justify-center gap-1.5 text-[12px]" style={{ color: "#A6A6A6" }}>
-                        {/* 1210 场6·聚合码: 双通道标识纯展示(通道由扫码方定, 不再点击切渠道); 官方素材欢哥1210提供
-                            (微信=绿气泡+对勾镂空透底 / 支付宝=蓝底白「支」透明四角) */}
-                        <img src="/images/wxpay-mark.png" alt="微信支付" className="h-[16px] w-auto" draggable={false} />
-                        <img src="/images/alipay-mark.png" alt="支付宝" className="h-[16px] w-[16px] rounded-[4px]" draggable={false} />
-                        <span className="ml-1">扫码支付</span>
-                      </div>
-                    )}
+                    {/* 1210 欢哥令: logo行**常驻**(码未出也渲染)——骨架格140×140等高+此行常在=窗口按终态定尺寸零跳动;
+                        双通道标识纯展示(通道由扫码方定); 官方素材欢哥1210提供(微信=绿气泡+透对勾定版20px/支付宝=蓝底白「支」16px); ?v破壳缓存(favicon判例) */}
+                    <div className="mt-2 flex items-center justify-center gap-1.5 text-[12px]" style={{ color: "#A6A6A6" }}>
+                      <img src="/images/wxpay-mark.png?v=2" alt="微信支付" className="h-[20px] w-[20px]" draggable={false} />
+                      <img src="/images/alipay-mark.png" alt="支付宝" className="h-[16px] w-[16px] rounded-[4px]" draggable={false} />
+                      <span className="ml-1">扫码支付</span>
+                    </div>
                     {error && <p className="mt-2 text-center text-xs" style={{ color: "#FF5C5C" }}>{error}</p>}
                     {error && (
                       <button onClick={() => startOrder(lastChannel || (channels.includes("wechat_pay") ? "wechat_pay" : channels[0]))} className="mt-1 text-xs underline underline-offset-4" style={{ color: "#A6A6A6" }}>
