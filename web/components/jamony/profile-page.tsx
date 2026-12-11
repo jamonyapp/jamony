@@ -12,6 +12,7 @@ import { AnonymizeDialog } from "@/components/jamony/anonymize-dialog"
 import { FollowButton } from "@/components/jamony/follow-button"
 import { Avatar } from "@/components/jamony/avatar"
 import { UserPopover } from "@/components/jamony/user-popover"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { NoticeDetailModal } from "@/components/jamony/notice-detail-modal"
 import { useJamonyDialog } from "@/components/jamony/dialog"
 import { PublishNoticeModal } from "@/components/jamony/publish-notice-modal"
@@ -28,6 +29,7 @@ type UserProfile = {
   signature: string
   city: string
   primary_instrument: string
+  instrument_category?: string // 1211 乐器图标键(恒枚举,字典必中;primary可为自定义文本)
   styles: string[]
   avatar_index: number
   level: number
@@ -278,8 +280,11 @@ export function ProfilePage({ nickname }: { nickname: string }) {
               {!profile.deleted && (
                 <>
                   {profile.signature && <p className="mt-1 text-[14px] text-[#B0B0B0]">{profile.signature}</p>}
-                  <p className="mt-1 text-[13px] text-[#8A8A8A]">
-                    {profile.city}{instrument ? ` · ${instrument}` : ""}
+                  {/* 1211 乐器自有图上主页:卡片同款逻辑——图键=instrument_category(枚举安全),文字=primary(可自定义);
+                      分隔符跟城市段走(城市空=乐器独走无孤立点,空行同理自愈);顺序翻为乐器在前对齐卡片韵律 */}
+                  <p className="mt-1 flex items-center gap-1 text-[13px] text-[#8A8A8A]">
+                    <InstrumentIcon value={profile.instrument_category || ""} size={22} className="shrink-0" />
+                    <span>{instrument}{profile.city ? ` · ${profile.city}` : ""}</span>
                   </p>
                 </>
               )}
