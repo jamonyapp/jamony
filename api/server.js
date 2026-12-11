@@ -1918,7 +1918,6 @@ app.post('/api/login', async (req, res) => {
         city: user.city,
         primaryInstrument: user.primary_instrument,
         instrumentCategory: user.instrument_category || '',
-        secondaryInstrument: user.secondary_instrument || '',
         level: user.level,
         points: user.points,
         phoneMasked: maskPhone(user.phone), // 1104批次2
@@ -1981,7 +1980,6 @@ app.post('/api/login', async (req, res) => {
       city: user.city,
       primaryInstrument: user.primary_instrument,
       instrumentCategory: user.instrument_category || '',
-      secondaryInstrument: user.secondary_instrument || '',
       level: user.level,
       points: user.points,
       phoneMasked: maskPhone(user.phone), // 1104批次2
@@ -2062,7 +2060,7 @@ app.get('/api/my-active-room', requireAuth, async (req, res) => {
 app.get('/api/me', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, secondary_instrument, level, points, restriction, phone, gender, to_char(birthday, \'YYYY-MM-DD\') AS birthday, (password_hash IS NOT NULL) AS has_password, deletion_requested_at FROM users WHERE id=$1',
+      'SELECT id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, restriction, phone, gender, to_char(birthday, \'YYYY-MM-DD\') AS birthday, (password_hash IS NOT NULL) AS has_password, deletion_requested_at FROM users WHERE id=$1',
       [req.userId]
     )
     if (result.rows.length === 0) return res.status(401).json({ ok: false, msg: '用户不存在' })
@@ -2093,7 +2091,6 @@ app.get('/api/me', requireAuth, async (req, res) => {
         city: u.city || '',
         primaryInstrument: u.primary_instrument,
         instrumentCategory: u.instrument_category || '',
-        secondaryInstrument: u.secondary_instrument || '',
         level: u.level,
         points: u.points,
         restriction: u.restriction || 'normal', // 1024: 申诉tab据此显示提交表单
@@ -2126,7 +2123,7 @@ app.get('/api/users/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params
     const result = await pool.query(
-      `SELECT u.id, u.nickname, u.bio, u.signature, u.city, u.primary_instrument, u.instrument_category, u.secondary_instrument,
+      `SELECT u.id, u.nickname, u.bio, u.signature, u.city, u.primary_instrument, u.instrument_category,
               u.styles, u.avatar_index, u.avatar_url, u.level, u.points, u.created_at,
               (u.deleted_at IS NOT NULL) AS deleted,
               (SELECT COUNT(*) FROM work_authors wa WHERE wa.user_id = u.id)::int AS works_count,
@@ -2159,7 +2156,7 @@ app.get('/api/users/by-nickname/:nickname', requireAuth, async (req, res) => {
   try {
     const { nickname } = req.params
     const result = await pool.query(
-      `SELECT u.id, u.nickname, u.bio, u.signature, u.city, u.primary_instrument, u.instrument_category, u.secondary_instrument,
+      `SELECT u.id, u.nickname, u.bio, u.signature, u.city, u.primary_instrument, u.instrument_category,
               u.styles, u.avatar_index, u.avatar_url, u.level, u.points, u.created_at, u.is_system,
               (u.deleted_at IS NOT NULL) AS deleted,
               (SELECT COUNT(*) FROM work_authors wa WHERE wa.user_id = u.id)::int AS works_count,
@@ -2553,7 +2550,7 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
     sets.push(`updated_at = NOW()`)
     params.push(id)
     const result = await pool.query(
-      `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, secondary_instrument, level, points, follow_list_private, gender, to_char(birthday, 'YYYY-MM-DD') AS birthday`,
+      `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, follow_list_private, gender, to_char(birthday, 'YYYY-MM-DD') AS birthday`,
       params
     )
 
@@ -2576,7 +2573,6 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
         city: u.city || '',
         primaryInstrument: u.primary_instrument,
         instrumentCategory: u.instrument_category || '',
-        secondaryInstrument: u.secondary_instrument || '',
         level: u.level,
         points: u.points,
         followListPrivate: !!u.follow_list_private,
@@ -8152,7 +8148,7 @@ async function runDeletionSweep() {
         `UPDATE users SET
            phone = 'del:' || id,
            password_hash = NULL, email = NULL, bio = NULL, city = NULL,
-           secondary_instrument = NULL, styles = NULL, birthday = NULL, last_seen_at = NULL,
+           styles = NULL, birthday = NULL, last_seen_at = NULL,
            primary_instrument = '', gender = '', instrument_category = '', signature = '',
            token_version = token_version + 1,
            deleted_at = NOW()

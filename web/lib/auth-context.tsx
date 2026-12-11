@@ -14,7 +14,6 @@ export type UserInfo = {
   instrumentCategory: string
   signature: string
   styles?: string[]
-  secondaryInstrument: string
   level: number
   points: number
   restriction?: string // 1024: normal|watch|restricted|demoted|banned——申诉tab据此显示提交表单

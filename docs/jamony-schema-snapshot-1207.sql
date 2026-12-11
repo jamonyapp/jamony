@@ -1374,7 +1374,6 @@ CREATE TABLE public.users (
     bio text DEFAULT ''::text,
     city character varying(100) DEFAULT ''::character varying,
     primary_instrument character varying(50) DEFAULT '未设置'::character varying NOT NULL,
-    secondary_instrument character varying(50) DEFAULT ''::character varying,
     styles text[] DEFAULT '{}'::text[],
     avatar_index integer DEFAULT 1,
     avatar_url character varying(500) DEFAULT ''::character varying,

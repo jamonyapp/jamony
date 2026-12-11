@@ -238,12 +238,11 @@ export type Musician = {
   id: number
   name: string
   primaryInstrument: string
-  secondaryInstrument?: string
   avatarGradient: string
 }
 
 export const musicians: Musician[] = [
-  { id: 1, name: "老张", primaryInstrument: "🎸", secondaryInstrument: "🎹", avatarGradient: "linear-gradient(135deg, #00AAFF, #9933FF)" },
+  { id: 1, name: "老张", primaryInstrument: "🎸", avatarGradient: "linear-gradient(135deg, #00AAFF, #9933FF)" },
   { id: 2, name: "小李", primaryInstrument: "🎸", avatarGradient: "linear-gradient(135deg, #9933FF, #FF33AA)" },
   { id: 3, name: "Nina", primaryInstrument: "🎹", avatarGradient: "linear-gradient(135deg, #00AAFF, #FF33AA)" },
   { id: 4, name: "阿强", primaryInstrument: "🥁", avatarGradient: "linear-gradient(135deg, #9933FF, #BBEE00)" },

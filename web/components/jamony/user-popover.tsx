@@ -20,7 +20,6 @@ type PopoverUser = {
   nickname: string
   primary_instrument: string
   instrument_category: string
-  secondary_instrument?: string
   city: string
   signature?: string
   gender?: string | null // 1105: by-nickname 仅 male/female 外显, secret/未填=null

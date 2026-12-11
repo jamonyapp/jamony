@@ -28,7 +28,6 @@ type UserProfile = {
   signature: string
   city: string
   primary_instrument: string
-  secondary_instrument: string
   styles: string[]
   avatar_index: number
   level: number
@@ -218,7 +217,7 @@ export function ProfilePage({ nickname }: { nickname: string }) {
 
   const isSelf = loggedIn && currentUser?.id === profile.id
   const styles: string[] = profile.styles || []
-  const instrument = profile.primary_instrument + (profile.secondary_instrument ? ` · ${profile.secondary_instrument}` : "")
+  const instrument = profile.primary_instrument
 
   return (
     <div className="min-h-[60vh] bg-black text-white">
