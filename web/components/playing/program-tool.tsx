@@ -383,21 +383,18 @@ function ProgramTransportBar({ progState, canOperate, trackCount, totalMsHint, p
       <div className="flex items-center gap-1.5">
         <button type="button" aria-label="回到开头" disabled={!canOperate || trackCount === 0}
           onClick={() => (playing ? playProgram(0) : setPausedAt(0))}
-          className={`${btnBase} jamony-tip-host size-5 hover:bg-white/10`} style={{ color: "#AAA" }}>
+          className={`${btnBase} size-5 hover:bg-white/10`} style={{ color: "#AAA" }}>
           <SkipBack size={12} fill="currentColor" />
-          <span className="jamony-tip left-0 top-full mt-1.5">回到开头</span>
         </button>
         <button type="button" aria-label={playing ? "暂停" : "播放"} disabled={!canOperate || trackCount === 0}
           onClick={() => (playing ? pauseProgram() : playProgram(pausedAtRef.current))}
-          className={`${btnBase} jamony-tip-host size-5 hover:bg-white/10`} style={{ color: "#AAA" }}>
+          className={`${btnBase} size-5 hover:bg-white/10`} style={{ color: "#AAA" }}>
           {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
-          <span className="jamony-tip left-0 top-full mt-1.5">{playing ? "暂停" : "播放"}</span>
         </button>
         <button type="button" aria-label="停止" disabled={!canOperate || !playing}
           onClick={() => { stopResetRef.current = true; stopProgram(); setPausedAt(0) }} // 1214 回零信号位:全屏混音器 handleStop 同款,防播→停锁定效应吞掉回零
-          className={`${btnBase} jamony-tip-host size-5 hover:bg-white/10`} style={{ color: "#AAA" }}>
+          className={`${btnBase} size-5 hover:bg-white/10`} style={{ color: "#AAA" }}>
           <Square size={10} fill="currentColor" />
-          <span className="jamony-tip left-0 top-full mt-1.5">停止</span>
         </button>
         <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: "#DDD" }}>
           {formatTime(currentTime / 1000)}
@@ -551,16 +548,14 @@ export function ProgramPanel(props: {
               </p>
             </HoverName>
             {/* 行内按钮组：下载 + 删除（1016 欢哥：结构照乐谱共享同款） */}
-            <a href={`/api/rooms/${roomId}/program/download/${t.id}`} onClick={e => e.stopPropagation()}
-              className="jamony-tip-host grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white" aria-label="下载">
+            <a href={`/api/rooms/${roomId}/program/download/${t.id}`} onClick={e => e.stopPropagation()} aria-label="下载"
+              className="grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white">
               <Download className="size-3" />
-              <span className="jamony-tip right-0 top-full mt-1.5">下载</span>
             </a>
             {canOperate && (
               <button type="button" onClick={() => del(t.id)} disabled={busy} aria-label={`删除 ${t.name}`}
-                className="jamony-tip-host grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-20">
+                className="grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-20">
                 <Trash2 className="size-3" />
-                <span className="jamony-tip right-0 top-full mt-1.5">删除</span>
               </button>
             )}
           </div>

@@ -635,15 +635,13 @@ function ScorePanel({ roomId, currentScore, onPushScore }: {
                 {it.by}{it.by ? " · " : ""}{new Date(it.at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
               </p>
             </HoverName>
-            <a href={`/api/rooms/${roomId}/score/download/${it.id}`} onClick={e => e.stopPropagation()}
-              className="jamony-tip-host grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white" aria-label="下载">
+            <a href={`/api/rooms/${roomId}/score/download/${it.id}`} onClick={e => e.stopPropagation()} aria-label="下载"
+              className="grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white">
               <Download className="size-3" />
-              <span className="jamony-tip right-0 top-full mt-1.5">下载</span>
             </a>
-            <button onClick={e => { e.stopPropagation(); handleDeleteFor(it) }}
-              className="jamony-tip-host grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white" aria-label="删除（直接删服务器文件）">
+            <button onClick={e => { e.stopPropagation(); handleDeleteFor(it) }} aria-label="删除（直接删服务器文件）"
+              className="grid size-6 shrink-0 place-items-center rounded-[6px] text-white/45 transition-colors hover:bg-white/10 hover:text-white">
               <Trash2 className="size-3" />
-              <span className="jamony-tip right-0 top-full mt-1.5">删除（直接删服务器文件）</span>
             </button>
           </div>
         ))}

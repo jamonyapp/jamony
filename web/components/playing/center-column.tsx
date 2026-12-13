@@ -1294,15 +1294,14 @@ function RecordingPanel({
             <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 bg-brand-pink/70 px-3 py-0 text-xs font-medium leading-tight shadow-md text-white">
               <Disc3 className="size-3 shrink-0" />
               {recToast}
-              {/* 1028 欢哥：5s 自动淡出前可随时手动关(1205:气泡迁 HoverTip——原 absolute 版被抽屉体 overflow-hidden 裁剪) */}
-              <HoverTip label="关闭" className="absolute right-1.5">
+              {/* 1028 欢哥：5s 自动淡出前可随时手动关(1205:气泡迁 HoverTip——1214 欢哥裁定悬浮取消,裸按钮) */}
                 <button
                   onClick={() => { if (recToastTimer.current) clearTimeout(recToastTimer.current); setRecToast('') }}
-                  className="grid size-4 place-items-center rounded-[6px] text-white/70 transition-colors hover:bg-white/15 hover:text-white"
+                  className="absolute right-1.5 grid size-4 place-items-center rounded-[6px] text-white/70 transition-colors hover:bg-white/15 hover:text-white"
+                  aria-label="关闭"
                 >
                   <X className="size-2.5" />
                 </button>
-              </HoverTip>
             </div>
           )}
           {/* 录音记录 —— 可滚动 */}
@@ -1663,15 +1662,14 @@ function SessionCard({
           {/* 1028 死角第二层: 门槛原挂 canPublish(=有人授权才出按钮)——0人授权/全员禁用的段永远无按钮,
               ownerless 修复改了 disabled 却改不到"不出生"。渲染门槛=canDelete(已含授权者∨无主全判定) */}
           {canDelete && (
-            <HoverTip label="删除该录音">
               <button
                 onClick={() => canDelete && setDelConfirm(true)}
                 disabled={!canDelete}
+                aria-label="删除该录音"
                 className="grid size-6 place-items-center rounded-[6px] text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
               >
                 <Trash2 className="size-3.5" />
               </button>
-            </HoverTip>
           )}
         </div>
       </div>

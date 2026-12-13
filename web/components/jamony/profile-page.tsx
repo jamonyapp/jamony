@@ -241,12 +241,11 @@ export function ProfilePage({ nickname }: { nickname: string }) {
                     <button
                       type="button"
                       onClick={() => setPaywallOpen(true)}
-                      className="jamony-tip-host group inline-flex items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
+                      className="group inline-flex items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
                       aria-label="会员"
                     >
                       <PlanBadge plan={profile.plan} promo={currentUser?.promo} />
                       <span className="text-[10px] leading-none opacity-0 transition-opacity group-hover:opacity-100" style={{ color: "#8A8A8A" }}>›</span>
-                      <span className="jamony-tip left-0 top-full mt-1.5">会员</span>
                     </button>
                   ) : (
                     <PlanBadge plan={profile.plan} promo={currentUser?.promo} />

@@ -66,10 +66,9 @@ export function ListenersModal({
                     <span className="flex-1 truncate text-sm text-white"><UserPopover nickname={m.nickname}>{m.nickname}</UserPopover></span>
                     {isHost && (
                       <button onClick={() => { onClose(); onKick?.(m) }} aria-label="移出房间"
-                        className="jamony-tip-host transition-colors" style={{ color: "#5A5A5A" }}
+                        className="transition-colors" style={{ color: "#5A5A5A" }}
                         onMouseEnter={(e) => (e.currentTarget.style.color = "#FF5C5C")}
                         onMouseLeave={(e) => (e.currentTarget.style.color = "#5A5A5A")}>
-                        <span className="jamony-tip right-0 top-full mt-1.5">移出房间</span>
                         <UserX className="h-4 w-4" />
                       </button>
                     )}

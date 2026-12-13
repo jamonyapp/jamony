@@ -312,11 +312,11 @@ export function UserPopover({
                   <button
                     type="button"
                     onClick={() => { setReportOpen(true); resetReport() }}
-                    className="jamony-tip-host ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors hover:border-[#FF5C5C]/50 hover:text-[#FF5C5C]"
+                    className="ml-auto flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors hover:border-[#FF5C5C]/50 hover:text-[#FF5C5C]"
                     style={{ borderColor: "#2A2A2A", color: "#8A8A8A" }}
+                    aria-label="举报该用户"
                   >
                     <Flag className="h-3 w-3" />
-                    <span className="jamony-tip right-0 top-full mt-1.5">举报该用户</span>
                   </button>
                 )}
               </div>
