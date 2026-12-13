@@ -1094,6 +1094,7 @@ function RecordingPanel({
 
   // 关混音器：草稿即刻落盘（防抖尾巴不丢）+ 未发表释放锁 + 发表流收尾
   const closeMixer = () => {
+    mixerEngine.stop() // 1214 关窗必停声:WebAudio 声源生命周期独立于 React 树,只清 state 不停源=幽灵发声(1031 播完不停同家族);mini 窗不走近路=state 保留播放不受影响(欢哥拍板)
     if (mixerSessionId !== null) saveDraftNow(mixerSessionId)
     if (mixerMode === "publish" && publishClaimedRef.current) {
       publishClaimedRef.current = false
