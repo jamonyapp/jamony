@@ -398,6 +398,7 @@ CREATE TABLE public.energy_audit (
     range_b numeric(10,3),
     metric text DEFAULT 'peak'::text NOT NULL,
     value_db numeric(8,1),
+    effective_db numeric(8,1),
     verdict text NOT NULL,
     detail jsonb,
     created_at timestamp with time zone DEFAULT now() NOT NULL

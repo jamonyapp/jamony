@@ -492,11 +492,11 @@ async function insertEnergyAudit(records) {
         [r.sessionId ?? null, r.gate]
       )
       await pool.query(
-        `INSERT INTO energy_audit (attempt, session_id, track_id, work_id, gate, file_domain, range_a, range_b, metric, value_db, verdict, detail)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        `INSERT INTO energy_audit (attempt, session_id, track_id, work_id, gate, file_domain, range_a, range_b, metric, value_db, effective_db, verdict, detail)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [n.rows[0].n, r.sessionId ?? null, r.trackId ?? null, r.workId ?? null, r.gate,
          r.fileDomain || 'raw', r.rangeA ?? null, r.rangeB ?? null, r.metric || 'peak',
-         r.valueDb ?? null, r.verdict || 'unknown', JSON.stringify(r.detail || {})]
+         r.valueDb ?? null, r.effectiveDb ?? null, r.verdict || 'unknown', JSON.stringify(r.detail || {})]
       )
     } catch (e) { console.error('[energy-audit] 落档失败(不阻断业务):', e.message) }
   }
@@ -778,6 +778,7 @@ async function getModerationConfig() {
         streamDissolveThreshold: Number(v.stream_dissolve_threshold) || MODERATION_DEFAULTS.streamDissolveThreshold, // 熔断阈值(采样不过审次数)
         maxActiveRooms: Number(v.max_active_rooms) || MODERATION_DEFAULTS.maxActiveRooms, // 运营闸门(暂混居此配置,参数多了再拆): 并发活跃房上限=收割者搭档, 防每房150-300MB资源耗尽OOM; 默认15=升配扳机(12-15房)之下留余量
         roomCreateHourlyLimit: Number(v.room_create_hourly_limit) || MODERATION_DEFAULTS.roomCreateHourlyLimit, // 1026 建房频率闸: 每账号每小时建房间数上限——B闸限并发不限频率, 防「建-散-建」churn 打进程spawn
+        publishEffectiveFloorDb: Math.max(-55, Math.min(-45, Number(v.publish_effective_floor_db) || MODERATION_DEFAULTS.publishEffectiveFloorDb)), // 1126 四道闸④·参数域终审阈值(79c77307 预埋键接线;钳-55~-45 与 admin 键 min/max 一致;缓存5min)
       }
     } else {
       moderationCfgCache.data = MODERATION_DEFAULTS
@@ -3984,6 +3985,7 @@ app.post('/api/rooms/:code/heartbeat', requireAuth, async (req, res) => {
 const RECORDING_COUNTDOWN_SECONDS = 60  // 倒计时秒数（测试用 60，后期改 600）
 const PUBLISH_LOCK_MS = 15 * 60 * 1000  // 1026 发表锁窗（欢哥拍板 5→15 分钟：调参进锁窗）——summarizeSession 懒释放与删除使用判定共用
 const RECORDING_MAX_SECONDS = 5 * 60    // 单段录音上限（欢哥 0923：防滥用承压+引导少量多次+控制作品时长；5min 足够支撑排练/jam）
+const PUBLISH_MIN_SECONDS = 60         // 1126 四道闸④·时长硬闸: 发表作品有效内容≥1分钟(欢哥拍板;选区=AB宽,全曲缺省=发表轨并集最长轨含looper)——服务端自算,不信客户端自报duration
 const recordingTimers = new Map()       // room_code → 5min 到点自动停定时器
 
 // 开始录音（合奏者触发，一房一录）
@@ -4655,6 +4657,33 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
       return res.status(400).json({ ok: false, msg: '混音分轨与已授权分轨不一致，请重新打开发表混音器' })
     }
 
+    // ⭐ 时长硬闸(1126 四道闸④·1213 施工): 有效内容≥1 分钟——选区=AB 宽;全曲缺省=发表轨并集最长轨(含 looper,
+    //   1126 欢哥口径:时长管成品、与谁贡献解耦,looper=幽灵乐手一律视为有效内容)。服务端自算,不信客户端自报
+    //   duration(devtools 直打防线);全曲探测失败=保守放行(与闸3 同哲学)。判定权重最高:作品不成立>局部问题
+    const pubCfg = await getModerationConfig()
+    const floorDb = pubCfg.publishEffectiveFloorDb
+    const gainById = new Map(mpTracks.map(t => [String(t.track_id), t.gain]))
+    const masterDb = 20 * Math.log10(Math.max(mpMaster, 1e-4))
+    const paramRecords = []   // 参数域终审留档(1126: energy_audit 每轨 effectiveDb)
+    const lowFaderNames = []
+    if (mpB !== Infinity) {
+      if (mpB - mpA < PUBLISH_MIN_SECONDS) {
+        return res.status(400).json({ ok: false, code: 'DURATION_SHORT', msg: '该作品有效内容时长不足1分钟，无法发表。请调整定位器扩大选区，或选择其他段落发表。' })
+      }
+    } else {
+      const rowAllById = new Map(authRowsAll.rows.map(r => [String(r.id), r]))
+      let longestSec = 0, anyDur = false
+      await Promise.all(mpTracks.map(async mt => {
+        const row = rowAllById.get(String(mt.track_id))
+        if (!row || !row.file_path) return
+        const d = await progProbeDurationSec(row.file_path)
+        if (d) { anyDur = true; if (d > longestSec) longestSec = d }
+      }))
+      if (anyDur && longestSec < PUBLISH_MIN_SECONDS) {
+        return res.status(400).json({ ok: false, code: 'DURATION_SHORT', msg: '该作品有效内容时长不足1分钟，无法发表。请调整定位器扩大选区，或选择其他段落发表。' })
+      }
+    }
+
     // ⭐ 闸3·区间能量终审（1031 判据升级，欢哥四案实验定罪）：归一化域判据=区间均值
     //   RMS>-30dB + 跳过头 50ms——旧峰值>-60dB 判据被归一化爆音(-1.4dBTP，normalize-wav
     //   增益放大 t=0 微不连续)与效果器底噪(归一化后峰值-44~-27.5dB，增益逐轨不同)双穿；
@@ -4677,11 +4706,53 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
           detail: { peakDb: v ? v.max : null, headSkipSec: headSkip },
         })
         if (!audible) silentNames.push(t.nickname)
+        // ⭐ 参数域终审(1126 四道闸④·1213 施工): 有效电平=区间RMS+轨推子+总线,叠加不替换——文件域管「内容
+        //   真不真」,参数域管「混进去还在不在场」(M 是耳朵的开关,推子是作品的开关);探测失败保守放行
+        const tGain = gainById.get(String(t.id)) ?? 1
+        const tGainDb = 20 * Math.log10(Math.max(tGain, 1e-4))
+        const tEffDb = v === null ? null : v.mean + tGainDb + masterDb
+        paramRecords.push({
+          sessionId, trackId: t.id, workId: null, gate: 'gate3-param', fileDomain: 'normalized+params',
+          rangeA: mpA, rangeB: mpB, metric: 'rms', valueDb: v ? v.mean : null, effectiveDb: tEffDb,
+          verdict: tEffDb === null ? 'pass(probe失败保守放行)' : (tEffDb < floorDb ? 'block' : 'pass'),
+          detail: { peakDb: v ? v.max : null, gainDb: Math.round(tGainDb * 100) / 100, masterDb: Math.round(masterDb * 100) / 100, floorDb, headSkipSec: headSkip },
+        })
+        if (tEffDb !== null && tEffDb < floorDb) lowFaderNames.push(t.nickname)
       }))
       if (silentNames.length > 0) {
         insertEnergyAudit(gate3Records) // 拦截也留档（fire-safe，不阻断响应语义）
+        insertEnergyAudit(paramRecords) // 参数域同场留档（文件域先拦,推子记录一并归档）
         // 1031 三轮欢哥定稿：不外露审查机制+授权不可撤销——统一口径文案
         return res.status(400).json({ ok: false, code: 'SILENT_RANGE', msg: '发布作品区间内存在无效分轨，请调整发表区间。' })
+      }
+      // ⭐ 参数域终审判定(1126 四道闸④): 判定序与客户端一致——文件无声在前,推子过低在后;零数值不点名(API 直打者不给诊断清单)
+      if (lowFaderNames.length > 0) {
+        insertEnergyAudit(paramRecords)
+        return res.status(400).json({ ok: false, code: 'FADER_LOW', msg: '该作品存在电平信号过低的分轨，无法发表。请在调音台调高音量后重试。' })
+      }
+    }
+
+    // ⭐ 参数域终审·全曲缺省路径(1126:全曲同跑——推子漏洞与区间无关): 文件域-30 不查=闸1 落版已测,仅查参数域;
+    //    探测失败保守放行(与闸3 同哲学)
+    if (mpB === Infinity) {
+      const headSkipFull = 0.05
+      await Promise.all(humanRows.filter(t => t.file_path).map(async t => {
+        const dur = await progProbeDurationSec(t.file_path)
+        const v = dur ? await probeVolumeDb(t.file_path, headSkipFull, Math.max(dur - headSkipFull, 0.1)) : null
+        const tGain = gainById.get(String(t.id)) ?? 1
+        const tGainDb = 20 * Math.log10(Math.max(tGain, 1e-4))
+        const tEffDb = v === null ? null : v.mean + tGainDb + masterDb
+        paramRecords.push({
+          sessionId, trackId: t.id, workId: null, gate: 'gate3-param-full', fileDomain: 'normalized+params',
+          rangeA: 0, rangeB: null, metric: 'rms', valueDb: v ? v.mean : null, effectiveDb: tEffDb,
+          verdict: tEffDb === null ? 'pass(探测失败保守放行)' : (tEffDb < floorDb ? 'block' : 'pass'),
+          detail: { peakDb: v ? v.max : null, gainDb: Math.round(tGainDb * 100) / 100, masterDb: Math.round(masterDb * 100) / 100, floorDb, headSkipSec: headSkipFull },
+        })
+        if (tEffDb !== null && tEffDb < floorDb) lowFaderNames.push(t.nickname)
+      }))
+      if (lowFaderNames.length > 0) {
+        insertEnergyAudit(paramRecords)
+        return res.status(400).json({ ok: false, code: 'FADER_LOW', msg: '该作品存在电平信号过低的分轨，无法发表。请在调音台调高音量后重试。' })
       }
     }
 
@@ -4722,7 +4793,9 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
 
     // ⭐ 审计落档：闸3放行记录关联 work_id（1031 立宪；拦截路径已在上方落档）
     gate3Records.forEach(r => { r.workId = workId })
+    paramRecords.forEach(r => { r.workId = workId }) // 参数域终审留档随作品归档(1126 四道闸④)
     insertEnergyAudit(gate3Records)
+    insertEnergyAudit(paramRecords)
 
     // 创建作品专属文件夹 /var/jamony/works/YYYYMMDDHHmm_userId_作品名称_sessionId/
     const now = new Date()
