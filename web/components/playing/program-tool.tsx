@@ -83,12 +83,15 @@ export function useProgramClock(state: ProgramState | null) {
   const [currentTime, setCurrentTime] = useState(0)
   const pausedAtRef = useRef(0)  // 暂停位置（服务器 pause 不记位置，前端本地锁定——GP 同语义）
   const lastPlayingRef = useRef(false)
+  const stopResetRef = useRef(false) // 1214 停止键回零信号位: handleStop 置位→播→停瞬间跳过锁定、落0(单键单义,1031 GP 停止钮同款;暂停键不动=保留续播位)
   useEffect(() => {
     if (!state || !state.playing) {
       // 1031 B 停归位（服务端 endedAtMs=域起点，指针落 A）；无则保留暂停锁位语义
       if (state && state.endedAtMs != null) { pausedAtRef.current = state.endedAtMs; setCurrentTime(state.endedAtMs) }
+      else if (stopResetRef.current) { pausedAtRef.current = 0; setCurrentTime(0) } // 1214 停止键: 回零优先于指针锁定
       else if (lastPlayingRef.current) pausedAtRef.current = currentTime  // 播→停瞬间锁定指针
       lastPlayingRef.current = false
+      if (stopResetRef.current) stopResetRef.current = false
       return
     }
     lastPlayingRef.current = true
@@ -108,7 +111,7 @@ export function useProgramClock(state: ProgramState | null) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.playing, state?.startedAt, state?.startMs, state?.totalMs, state?.range?.a, state?.range?.b, state?.endMs, state?.endedAtMs])
   const setPausedAt = useCallback((ms: number) => { pausedAtRef.current = ms; setCurrentTime(ms) }, [])
-  return { currentTime, pausedAtRef, setPausedAt }
+  return { currentTime, pausedAtRef, setPausedAt, stopResetRef }
 }
 
 // ── Stage：program 版混音器全屏弹层，playing-page 挂载 ──
@@ -129,7 +132,7 @@ export function ProgramStage(props: {
   const { roomId, program, progState, open, canOperate } = props
   const dialog = useJamonyDialog()
   const { mixerTracks, loadingProgress } = useProgramTracks(roomId, program)
-  const { currentTime, pausedAtRef, setPausedAt } = useProgramClock(progState)
+  const { currentTime, pausedAtRef, setPausedAt, stopResetRef } = useProgramClock(progState)
   const totalMs = progState?.totalMs || Math.max(0, ...mixerTracks.map(t => t.duration * 1000), 0)
   const playing = !!(progState && progState.playing)
 
@@ -251,6 +254,7 @@ export function ProgramStage(props: {
   }
   const handleStop = () => {
     if (!canOperate) return
+    stopResetRef.current = true // 1214 停止键回零: 信号位让时钟效应不吞回零(播→停锁定效应晚于本地set会盖掉0,故走信号位)
     props.stopProgram()
     setPausedAt(0)
   }
@@ -348,7 +352,7 @@ function ProgramTransportBar({ progState, canOperate, trackCount, totalMsHint, p
   pauseProgram: () => void
   stopProgram: () => void
 }) {
-  const { currentTime, pausedAtRef, setPausedAt } = useProgramClock(progState)
+  const { currentTime, pausedAtRef, setPausedAt, stopResetRef } = useProgramClock(progState)
   const [lastTotal, setLastTotal] = useState(0)  // stop 后 progState 清了仍显示总长（记住最近一次）
   useEffect(() => { if (progState?.totalMs) setLastTotal(progState.totalMs) }, [progState?.totalMs])
   const playing = !!(progState && progState.playing)
@@ -388,7 +392,7 @@ function ProgramTransportBar({ progState, canOperate, trackCount, totalMsHint, p
           {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="ml-0.5" />}
         </button>
         <button type="button" aria-label="停止" title="停止" disabled={!canOperate || !playing}
-          onClick={() => { stopProgram(); setPausedAt(0) }}
+          onClick={() => { stopResetRef.current = true; stopProgram(); setPausedAt(0) }} // 1214 回零信号位:全屏混音器 handleStop 同款,防播→停锁定效应吞掉回零
           className={`${btnBase} size-5 hover:bg-white/10`} style={{ color: "#AAA" }}>
           <Square size={10} fill="currentColor" />
         </button>
