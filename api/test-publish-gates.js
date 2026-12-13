@@ -8,9 +8,9 @@
  * 前置:
  *   - 欢哥在房内(musician)、目标 session 已停录且至少一条授权人类轨
  *   - 持锁态: 欢哥客户端点「去发表」即持锁(publish 4571 硬闸=提交人须持锁人;负路径不消耗锁,可连跑)
+ *   - TOKEN = 发表人 JWT(铸真人 token 必带 ver:<users.token_version>, 1205 判例;鉴权走 jamony_token cookie 非 Bearer, 1213 实证)
  *   - TRACK_IDS_CSV = 该 session 全部授权人类轨 id(服务端权威集合对齐要求恰好覆盖;查法:
  *     sudo -u postgres psql jamony -tAc "SELECT id FROM session_tracks WHERE session_id=<SID> AND allow_use AND NOT is_system")
- *   - TOKEN = 发表人 JWT(铸真人 token 必带 ver:<users.token_version>, 1205 判例)
  *
  * 矩阵(全部负路径,不消耗 session——发表成功的正路径由欢哥真机走完整客户端链):
  *   A1 选区 59s        → 期望 DURATION_SHORT (时长硬闸,判定权重最高)
@@ -47,7 +47,7 @@ async function publish(mp, label, expect) {
   fd.append('copyright', '原创')
   fd.append('agreed', 'true')
   const r = await fetch(`${base}/api/rooms/${ROOM}/sessions/${SID}/publish`, {
-    method: 'POST', headers: { Authorization: `Bearer ${TOKEN}` }, body: fd,
+    method: 'POST', headers: { Cookie: `jamony_token=${TOKEN}` }, body: fd,
   })
   const j = await r.json().catch(() => ({}))
   const verdict = (expect === 'FADER_LOW' && j.code === 'FADER_LOW') ||

@@ -8423,7 +8423,7 @@ async function sampleRoomStream(room) {
       [room.id, room.room_code || '', JSON.stringify(presentIds), filePath]
     )
     sampleId = ins.rows[0].id
-    const text = await streamTranscribe('http://123.57.33.130/stream-samples/' + filePath.split('/').pop(), keys)
+    const text = await streamTranscribe('https://app.jamonyapp.com/stream-samples/' + filePath.split('/').pop(), keys) // 1214 抽检修复: 1109拆公开alias后ASR取件404全服34天必败——nginx只恢复本目录alias(随机不可猜名),URL升级域名HTTPS(证书五域同签,传输加密)
     let verdict = 'pass', hits = []
     if (text) { const r = await moderateText(text); verdict = r.verdict; hits = r.hits }
     await pool.query('UPDATE stream_samples SET verdict=$2, transcript=$3 WHERE id=$1', [sampleId, verdict, String(text).slice(0, 400)])
