@@ -495,10 +495,11 @@ function ImagesStage({ score, canClear, onClear, gpState, onGpPlay, onGpPause, o
           </button>
           <button
             onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }) }}
-            title="双击谱面也可复位"
-            className="min-w-[38px] px-1 text-center font-mono text-[11px] text-white/80 transition-colors hover:text-white"
+            className="jamony-tip-host min-w-[38px] px-1 text-center font-mono text-[11px] text-white/80 transition-colors hover:text-white"
+            aria-label="双击谱面也可复位"
           >
             {zoomPct}%
+            <span className="jamony-tip left-1/2 top-full mt-1.5">双击谱面也可复位</span>
           </button>
           <button
             onClick={() => setZoom(z => Math.min(5, +(z * 1.25).toFixed(3)))}
@@ -2819,10 +2820,10 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
               ⚠️播放中不锁（第N遍中途关=本遍播完即止）——与M/S/倍速/countin"烤进流"不同类 */}
           <button
             onClick={() => { if (canMix) onLoop?.(!loop) }}
-            title={!canMix ? "由合奏者控制" : loop ? "循环开着 · 播完自动从头再来，点击关闭" : "循环播放（播完自动从头再来）"}
-            className={`flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${!canMix ? "cursor-not-allowed opacity-40" : loop ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+            className={`jamony-tip-host flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${!canMix ? "cursor-not-allowed opacity-40" : loop ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
           >
             <Repeat className="size-3.5" />
+            <span className="jamony-tip right-0 top-full mt-1.5">{!canMix ? "由合奏者控制" : loop ? "循环开着 · 播完自动从头再来，点击关闭" : "循环播放（播完自动从头再来）"}</span>
           </button>
           <ToolbarMenu
             title="缩放"

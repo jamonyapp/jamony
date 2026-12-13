@@ -241,11 +241,12 @@ export function ProfilePage({ nickname }: { nickname: string }) {
                     <button
                       type="button"
                       onClick={() => setPaywallOpen(true)}
-                      className="group inline-flex items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
-                      title="会员"
+                      className="jamony-tip-host group inline-flex items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
+                      aria-label="会员"
                     >
                       <PlanBadge plan={profile.plan} promo={currentUser?.promo} />
                       <span className="text-[10px] leading-none opacity-0 transition-opacity group-hover:opacity-100" style={{ color: "#8A8A8A" }}>›</span>
+                      <span className="jamony-tip left-0 top-full mt-1.5">会员</span>
                     </button>
                   ) : (
                     <PlanBadge plan={profile.plan} promo={currentUser?.promo} />
@@ -255,16 +256,18 @@ export function ProfilePage({ nickname }: { nickname: string }) {
                   <button
                     type="button"
                     onClick={() => router.push("/settings")}
-                    className="flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
-                    title="个人设置"
+                    className="jamony-tip-host flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-white/10"
+                    aria-label="个人设置"
                   >
                     <Settings className="h-4 w-4" style={{ color: "#8A8A8A" }} />
+                    <span className="jamony-tip right-0 top-full mt-1.5">个人设置</span>
                   </button>
                 ) : !profile.deleted ? (
                   <>
                     <FollowButton targetUserId={profile.id} initialIsFollowing={!!profile.is_following} onAfterToggle={refreshProfile} />
-                    <button type="button" onClick={() => openConversation(profile.id)} className="flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-white/10" title="发私信">
+                    <button type="button" onClick={() => openConversation(profile.id)} className="jamony-tip-host flex h-7 w-7 items-center justify-center rounded-lg transition-colors hover:bg-white/10" aria-label="发私信">
                       <Mail className="h-4 w-4" style={{ color: "#8A8A8A" }} />
+                      <span className="jamony-tip right-0 top-full mt-1.5">发私信</span>
                     </button>
                   </>
                 ) : null}

@@ -193,8 +193,9 @@ export function NotificationDrawer({ open, onClose, onOpenNotice, versionDrift, 
           </div>
           <div className="flex items-center gap-3">
             {(tab === "message" ? conversations.some((c) => c.unread_count > 0) : filtered.some((n) => !n.read_at)) && (
-              <button onClick={handleReadAll} className="text-[#9A9A9A] transition-colors hover:text-white" title="全部已读">
+              <button onClick={handleReadAll} className="jamony-tip-host text-[#9A9A9A] transition-colors hover:text-white" aria-label="全部已读">
                 <CheckCheck className="h-4 w-4" />
+                <span className="jamony-tip right-0 top-full mt-1.5">全部已读</span>
               </button>
             )}
             <button onClick={onClose} className="text-[#9A9A9A] transition-colors hover:text-white" aria-label="关闭">

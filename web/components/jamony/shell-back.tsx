@@ -43,10 +43,10 @@ export function ShellBack() {
     <button
       aria-label="返回上一级"
       onClick={() => router.push(parent)}
-      className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/5 active:scale-[0.97]"
-      title="返回上一级"
+      className="jamony-tip-host flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/5 active:scale-[0.97]"
     >
       <ChevronLeft className="h-5 w-5" />
+      <span className="jamony-tip left-0 top-full mt-1.5">返回上一级</span>
     </button>
   )
 }

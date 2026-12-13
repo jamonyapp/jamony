@@ -334,11 +334,11 @@ export function PlayerBar() {
             <button
               type="button"
               aria-label={`播放模式：${REPEAT_MODE_LABEL[repeatMode]}`}
-              title={REPEAT_MODE_LABEL[repeatMode]}
               onClick={cycleRepeatMode}
-              className="flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10"
+              className="jamony-tip-host flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/10"
               style={{ color: modeActive ? "#00AAFF" : "#9A9A9A" }}
             >
+              <span className="jamony-tip left-0 top-full mt-1.5">{REPEAT_MODE_LABEL[repeatMode]}</span>
               <RepeatIcon mode={repeatMode} />
             </button>
             <button

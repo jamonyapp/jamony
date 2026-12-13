@@ -87,13 +87,14 @@ export function RightColumn({ roomId, room, refreshTrigger, realtimeMembers, cur
   const KickBtn = ({ m }: { m: Member }) => (
     <button
       onClick={() => onKick?.(m)}
-      title="移出房间"
-      className="ml-0.5 transition-colors"
+      className="jamony-tip-host ml-0.5 transition-colors"
       style={{ color: "#5A5A5A" }}
+      aria-label="移出房间"
       onMouseEnter={(e) => (e.currentTarget.style.color = "#FF5C5C")}
       onMouseLeave={(e) => (e.currentTarget.style.color = "#5A5A5A")}
     >
       <UserX className="h-3 w-3" />
+      <span className="jamony-tip right-0 top-full mt-1.5">移出房间</span>
     </button>
   )
 

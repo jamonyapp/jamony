@@ -499,11 +499,12 @@ function WorkDetailInner() {
                   <button
                     type="button"
                     onClick={() => setShareOpen(v => !v)}
-                    className="flex items-center gap-1.5 whitespace-nowrap text-sm text-white/70 transition-colors hover:text-white"
-                    title="分享作品"
+                    className="jamony-tip-host flex items-center gap-1.5 whitespace-nowrap text-sm text-white/70 transition-colors hover:text-white"
+                    aria-label="分享作品"
                   >
                     <Share2 className="h-4 w-4" />
                     分享
+                    <span className="jamony-tip left-0 top-full mt-1.5">分享作品</span>
                   </button>
                   <ShareMenu open={shareOpen} onClose={() => setShareOpen(false)} workId={track.id} title={track.title} />
                 </div>
@@ -533,11 +534,12 @@ function WorkDetailInner() {
               <button
                 type="button"
                 onClick={() => { if (!user) { router.push('/login'); return } setWorkReportOpen(true) }}
-                className="flex items-center gap-1.5 whitespace-nowrap text-sm text-white/70 transition-colors hover:text-white"
-                title="举报该作品"
+                className="jamony-tip-host flex items-center gap-1.5 whitespace-nowrap text-sm text-white/70 transition-colors hover:text-white"
+                aria-label="举报该作品"
               >
                 <Flag className="h-4 w-4" />
                 举报
+                <span className="jamony-tip left-0 top-full mt-1.5">举报该作品</span>
               </button>
             </div>
 

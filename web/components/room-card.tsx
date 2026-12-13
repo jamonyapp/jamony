@@ -47,7 +47,7 @@ export function RoomCard({ room, onSelect }: { room: Room; onSelect?: () => void
           内容合计~150px,4列卡250px内宽裕,禁折行守门 */}
       <div className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs font-medium">
         {room.isPrivate ? (
-          <span className="flex items-center gap-1.5 text-foreground" title="加密房间"><Lock className="h-3.5 w-3.5" style={{ color: "#B4CDFF", filter: "drop-shadow(0 0 6px rgba(154,184,255,0.9))" }} />加密</span>
+          <span className="jamony-tip-host flex items-center gap-1.5 text-foreground"><Lock className="h-3.5 w-3.5" style={{ color: "#B4CDFF", filter: "drop-shadow(0 0 6px rgba(154,184,255,0.9))" }} />加密<span className="jamony-tip left-0 top-full mt-1.5">加密房间</span></span>
         ) : (
           <span className="flex items-center gap-1.5 text-foreground">
             <span className="h-2 w-2 rounded-full bg-brand-lime shadow-[0_0_8px_var(--brand-lime)]" />公开

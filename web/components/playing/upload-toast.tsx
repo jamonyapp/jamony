@@ -17,9 +17,10 @@ export function UploadToast({ msg, icon: Icon, onClose }: {
     <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-center gap-2 bg-brand-pink/70 px-3 py-0 text-xs font-medium leading-tight shadow-md text-white">
       <Icon className="size-3 shrink-0" />
       {msg}
-      <button onClick={onClose} title="关闭"
-        className="absolute right-1.5 grid size-4 place-items-center rounded-[6px] text-white/70 transition-colors hover:bg-white/15 hover:text-white">
+      <button onClick={onClose} aria-label="关闭"
+        className="jamony-tip-host absolute right-1.5 grid size-4 place-items-center rounded-[6px] text-white/70 transition-colors hover:bg-white/15 hover:text-white">
         <X className="size-2.5" />
+        <span className="jamony-tip right-0 top-full mt-1.5">关闭</span>
       </button>
     </div>
   )

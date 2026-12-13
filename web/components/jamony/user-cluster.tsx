@@ -148,10 +148,11 @@ export function UserCluster({ onRefresh }: { onRefresh?: () => void }) {
         <button
           onClick={handleRefresh}
           disabled={refreshing}
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/5 disabled:opacity-50"
-          title="刷新"
+          className="jamony-tip-host flex h-8 w-8 items-center justify-center rounded-lg text-white transition-colors hover:bg-white/5 disabled:opacity-50"
+          aria-label="刷新"
         >
           <RefreshCw className={`h-[18px] w-[18px] ${refreshing ? "animate-spin" : ""}`} />
+          <span className="jamony-tip right-0 top-full mt-1.5">刷新</span>
         </button>
       )}
 
@@ -230,11 +231,12 @@ export function UserCluster({ onRefresh }: { onRefresh?: () => void }) {
                       <button
                         type="button"
                         onClick={() => { setOpenMenu("none"); setPaywallOpen(true) }}
-                        className="group inline-flex leading-none items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
-                        title="会员"
+                        className="jamony-tip-host group inline-flex leading-none items-center gap-0.5 rounded-md transition-all hover:brightness-125 active:scale-[0.97]"
+                        aria-label="会员"
                       >
                         <PlanBadge plan={user.plan} promo={user.promo} />
                         <span className="text-[10px] leading-none opacity-0 transition-opacity group-hover:opacity-100" style={{ color: "#8A8A8A" }}>›</span>
+                        <span className="jamony-tip left-0 top-full mt-1.5">会员</span>
                       </button>
                     </div>
                   </div>
