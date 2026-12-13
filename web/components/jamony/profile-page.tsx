@@ -521,7 +521,7 @@ export function ProfilePage({ nickname }: { nickname: string }) {
                     {myAppeals.map((a) => (
                     <div key={a.id} className="rounded-[10px] border px-4 py-3" style={{ borderColor: '#1A1A1A' }}>
                       <div className="flex items-center justify-between">
-                        <span className="rounded-full px-2.5 py-0.5 text-xs font-medium"
+                        <span className="rounded-md px-2.5 py-0.5 text-xs font-medium"
                           style={{
                             color: a.status === 'approved' ? '#7BE495' : a.status === 'rejected' ? '#FF5C5C' : '#F5C518',
                             background: a.status === 'approved' ? 'rgba(123,228,149,0.10)' : a.status === 'rejected' ? 'rgba(255,92,92,0.10)' : 'rgba(245,197,24,0.10)',

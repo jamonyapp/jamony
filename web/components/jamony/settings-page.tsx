@@ -340,7 +340,7 @@ export function SettingsPage() {
                 const disabled = !active && styles.length >= MAX_STYLES
                 return (
                   <button key={s} type="button" onClick={() => toggleStyle(s)} disabled={disabled}
-                    className={`rounded-full border px-3 py-1.5 text-xs transition-colors ${active ? "border-transparent" : disabled ? "cursor-not-allowed" : "hover:border-[#3A3A3A] hover:text-white"}`}
+                    className={`rounded-md border px-3 py-1.5 text-xs transition-colors ${active ? "border-transparent" : disabled ? "cursor-not-allowed" : "hover:border-[#3A3A3A] hover:text-white"}`}
                     style={active ? { color: "#00AAFF", backgroundColor: "rgba(0,170,255,0.12)" } : { borderColor: "#2A2A2A", color: disabled ? "#5A5A5A" : "#B0B0B0" }}
                   >{s}</button>
                 )

@@ -111,7 +111,7 @@ function RoomCard({ room, angle, latency, onJoin }: { room: Room; angle: number;
           )}
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="rounded-full px-2 py-0.5" style={{ background: "rgba(110,150,255,0.12)", color: "#9AB8FF" }}>{room.style}</span>
+          <span className="rounded-md px-2 py-0.5" style={{ background: "rgba(110,150,255,0.12)", color: "#9AB8FF" }}>{room.style}</span>
           <span style={{ color: "#8A8A8A" }}>延迟 ≈ {latency}ms</span>
         </div>
       </div>

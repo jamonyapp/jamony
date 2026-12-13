@@ -359,7 +359,7 @@ export function PublishNoticeModal({ open, onClose, onPublished, initialNotice }
             <p className="text-sm leading-relaxed text-white">{limitTip}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setLimitTip(null)} className="px-4 py-1.5 text-xs text-[#9A9A9A] transition-colors hover:text-white">知道了</button>
-              <button type="button" onClick={() => { setLimitTip(null); onClose(); router.push("/board") }} className="rounded-full px-4 py-1.5 text-xs font-medium text-white" style={{ background: "linear-gradient(135deg, #9933FF, #FF33AA)" }}>去公告牌</button>
+              <button type="button" onClick={() => { setLimitTip(null); onClose(); router.push("/board") }} className="rounded-md px-4 py-1.5 text-xs font-medium text-white" style={{ background: "linear-gradient(135deg, #9933FF, #FF33AA)" }}>去公告牌</button>
             </div>
           </div>
         </div>

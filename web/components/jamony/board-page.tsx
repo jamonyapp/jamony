@@ -181,13 +181,13 @@ export function BoardPage() {
                   resetPaging()
                 }}
                 placeholder="搜公告标题、作者..."
-                className="w-48 rounded-full border py-1.5 pl-9 pr-3 text-sm text-white placeholder:text-[#8A8A8A] outline-none transition-colors focus:border-[#9933FF] md:w-56"
+                className="w-48 rounded-md border py-1.5 pl-9 pr-3 text-sm text-white placeholder:text-[#8A8A8A] outline-none transition-colors focus:border-[#9933FF] md:w-56"
                 style={{ backgroundColor: "#141414", borderColor: "#2A2A2A" }}
               />
             </div>
             <button
               onClick={gateOrOpenNotice}
-              className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+              className="flex items-center gap-2 rounded-md px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90"
               style={{ background: "linear-gradient(90deg, #9933FF, #FF33AA)" }}
             >
               <Plus className="h-4 w-4" />
@@ -249,7 +249,7 @@ export function BoardPage() {
           <div className="mt-10 flex justify-center">
             <button
               onClick={() => setVisibleCount((c) => c + LOAD_MORE_SIZE)}
-              className="rounded-full border px-6 py-2.5 text-sm text-white transition-colors hover:bg-[#141414]"
+              className="rounded-md border px-6 py-2.5 text-sm text-white transition-colors hover:bg-[#141414]"
               style={{ borderColor: "#2A2A2A" }}
             >
               加载更多

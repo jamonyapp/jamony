@@ -999,7 +999,7 @@ export default function PublishWorkModal({
                   {nonAnonAuthors.map((a) => (
                     <span
                       key={a.id}
-                      className="rounded-full border px-3 py-1 text-sm"
+                      className="rounded-md border px-3 py-1 text-sm"
                       style={{
                         backgroundColor: "rgba(153,51,255,0.12)",
                         color: "#9933FF",
@@ -1011,7 +1011,7 @@ export default function PublishWorkModal({
                   ))}
                   {hasDrumTrack && (
                     <span
-                      className="rounded-full px-3 py-1 text-sm"
+                      className="rounded-md px-3 py-1 text-sm"
                       style={{ backgroundColor: "#1C1C1C", color: "#8A8A8A" }}
                     >
                       <InstrumentIcon value="LOGO" size={18} className="align-[-3px]" /> jamony-looper
@@ -1019,7 +1019,7 @@ export default function PublishWorkModal({
                   )}
                   {anonymousCount > 0 && (
                     <span
-                      className="rounded-full px-3 py-1 text-sm"
+                      className="rounded-md px-3 py-1 text-sm"
                       style={{ backgroundColor: "#1C1C1C", color: "#8A8A8A" }}
                     >
                       {anonymousCount} 位匿名乐手

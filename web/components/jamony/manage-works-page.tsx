@@ -99,7 +99,7 @@ export function ManageWorksPage({ nickname }: { nickname: string }) {
               key={opt.key}
               type="button"
               onClick={() => setSort(opt.key)}
-              className="rounded-full px-3 py-1 text-xs transition-colors"
+              className="rounded-md px-3 py-1 text-xs transition-colors"
               style={sort === opt.key
                 ? { color: "#00AAFF", backgroundColor: "rgba(0,170,255,0.12)" }
                 : { color: "#8A8A8A", backgroundColor: "#0D0D0D", border: "1px solid #2A2A2A" }}
@@ -117,7 +117,7 @@ export function ManageWorksPage({ nickname }: { nickname: string }) {
                 key={opt.key}
                 type="button"
                 onClick={() => setTab(opt.key)}
-                className="rounded-full px-3 py-1 text-xs transition-colors"
+                className="rounded-md px-3 py-1 text-xs transition-colors"
                 style={tab === opt.key
                   ? { color: "#FFFFFF", backgroundColor: "rgba(153,51,255,0.2)", border: "1px solid #9933FF" }
                   : { color: "#8A8A8A", backgroundColor: "#0D0D0D", border: "1px solid #2A2A2A" }}

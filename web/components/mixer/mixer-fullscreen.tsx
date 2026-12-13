@@ -597,7 +597,7 @@ export function MixerFullscreen({
             <p className="text-sm font-medium" style={{ color: MIXER_COLORS.red }}>分轨加载失败</p>
             <p className="break-all text-center text-xs" style={{ color: MIXER_COLORS.textMuted }}>{loadError}</p>
             <button
-              className="rounded-full px-6 py-2 text-sm transition-colors hover:bg-white/5"
+              className="rounded-md px-6 py-2 text-sm transition-colors hover:bg-white/5"
               style={{ border: `1px solid ${MIXER_COLORS.border}`, color: MIXER_COLORS.text }}
               onClick={onClose}
             >退出</button>

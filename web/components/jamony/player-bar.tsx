@@ -117,7 +117,7 @@ export function PlayerBar() {
       {roomSession.pausedPort != null && (
         <button
           onClick={roomSession.resumeListening}
-          className="fixed bottom-[76px] left-4 z-50 flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
+          className="fixed bottom-[76px] left-4 z-50 flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/5"
           style={{ borderColor: "#2A2A2A", color: "#BBEE00", background: "#0D0D0D" }}
         >
           <Headphones className="h-3.5 w-3.5" />

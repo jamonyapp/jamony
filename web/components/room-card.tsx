@@ -77,7 +77,7 @@ export function RoomCard({ room, onSelect }: { room: Room; onSelect?: () => void
         )}
       </div>
       <div className="flex items-center gap-2">
-        <span className="inline-block rounded-full px-2.5 py-0.5 text-xs text-white/90"
+        <span className="inline-block rounded-md px-2.5 py-0.5 text-xs text-white/90"
           style={{ background: "linear-gradient(var(--card), var(--card)) padding-box, var(--brand-gradient) border-box", border: "1px solid transparent" }}>
           {room.style}
         </span>
@@ -91,7 +91,7 @@ export function RoomCard({ room, onSelect }: { room: Room; onSelect?: () => void
       <div className="flex items-center gap-2">
         <Avatar nickname={room.owner.name} avatarUrl={room.owner.avatarUrl} size={20} />
         <span className="text-sm font-medium text-foreground">{room.owner.name}</span>
-        <span className="flex items-center gap-1 rounded-full bg-[#ffb84d]/15 px-2 py-0.5 text-[11px] font-medium text-[#ffb84d]">
+        <span className="flex items-center gap-1 rounded-md bg-[#ffb84d]/15 px-2 py-0.5 text-[11px] font-medium text-[#ffb84d]">
           <Crown className="h-3 w-3" />房主
         </span>
       </div>

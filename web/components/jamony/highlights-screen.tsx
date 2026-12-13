@@ -293,7 +293,7 @@ function DetailModal({ item, onClose }: { item: Highlight; onClose: () => void }
 
             {/* 风格标签紧随名称 */}
             <span
-              className="w-fit rounded-full px-2 py-0.5 text-[10px] font-medium sm:text-[11px]"
+              className="w-fit rounded-md px-2 py-0.5 text-[10px] font-medium sm:text-[11px]"
               style={{ background: "rgba(0,170,255,0.12)", color: "#00AAFF" }}
             >
               {item.style}

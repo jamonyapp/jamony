@@ -152,7 +152,7 @@ export function RoomDetailClient() {
           <h1 className="text-2xl font-bold text-white">{room.name}</h1>
 
           <div className="mt-3 flex items-center gap-3">
-            <span className="rounded-full px-2.5 py-0.5 text-xs font-medium" style={{ color: "#00AAFF", backgroundColor: "rgba(0,170,255,0.12)" }}>
+            <span className="rounded-md px-2.5 py-0.5 text-xs font-medium" style={{ color: "#00AAFF", backgroundColor: "rgba(0,170,255,0.12)" }}>
               {room.style || "通用"}
             </span>
             <span className="text-xs" style={{ color: "#8A8A8A" }}>
@@ -166,7 +166,7 @@ export function RoomDetailClient() {
             <UserPopover nickname={room.host_name}><Avatar nickname={room.host_name} avatarUrl={room.host_avatar_url} size={40} /></UserPopover>
             <div>
               <span className="text-sm font-semibold text-white"><UserPopover nickname={room.host_name}>{room.host_name}</UserPopover></span>
-              <span className="ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium align-middle" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}>
+              <span className="ml-1 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium align-middle" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}>
                 <Crown className="h-3 w-3" />房主
               </span>
             </div>
@@ -184,7 +184,7 @@ export function RoomDetailClient() {
               {musicians.map((m) => (
                 <div key={m.id} className="flex items-center gap-3 rounded-lg px-3 py-2" style={{ background: "rgba(0,170,255,0.05)", border: "1px solid rgba(0,170,255,0.1)" }}>
                   <UserPopover nickname={m.nickname}><Avatar nickname={m.nickname} avatarUrl={m.avatar_url} size={36} /></UserPopover>
-                  <span className="flex-1 text-sm font-medium text-white"><UserPopover nickname={m.nickname}>{m.nickname}</UserPopover>{m.user_id === room.host_id && (<span className="ml-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium align-middle" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}><Crown className="h-3 w-3" />房主</span>)}</span>
+                  <span className="flex-1 text-sm font-medium text-white"><UserPopover nickname={m.nickname}>{m.nickname}</UserPopover>{m.user_id === room.host_id && (<span className="ml-1 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium align-middle" style={{ color: "#ffb84d", backgroundColor: "rgba(255,184,77,0.12)" }}><Crown className="h-3 w-3" />房主</span>)}</span>
                                     {/* 1205: 与弹窗版对齐,合奏者列表速览乐器 */}
                   <span className="shrink-0"><InstrumentIcon value={m.instrument_category || ""} size={26} /></span>
                   <span className="text-[11px]" style={{ color: m.audio_status === "connected" ? "#BBEE00" : "#8A8A8A" }}>
@@ -214,7 +214,7 @@ export function RoomDetailClient() {
                 <button
                   type="button"
                   onClick={() => setListenersExpanded(v => !v)}
-                  className="flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors hover:text-white active:scale-[0.97]"
+                  className="flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs transition-colors hover:text-white active:scale-[0.97]"
                   style={{ color: "#B0B0B0", borderColor: "#2A2A2A" }}
                 >
                   {listenersExpanded

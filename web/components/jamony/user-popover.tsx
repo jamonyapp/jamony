@@ -294,7 +294,7 @@ export function UserPopover({
                 {me?.id !== user.id && !user.deleted && (
                   <button
                     onClick={() => { close(); openConversation(user.id) }} // 1106欢哥令: 点私信先关用户卡,抽屉独占前台
-                    className="rounded-full border px-3 py-1 text-[11px] font-medium transition-colors hover:border-[#4A4A4A] hover:text-white"
+                    className="rounded-md border px-3 py-1 text-[11px] font-medium transition-colors hover:border-[#4A4A4A] hover:text-white"
                     style={{ borderColor: "#2A2A2A", color: "#C9C9C9" }}
                   >
                     私信
@@ -302,7 +302,7 @@ export function UserPopover({
                 )}
                 <button
                   onClick={() => router.push(`/profile?nickname=${encodeURIComponent(user.nickname)}`)}
-                  className="flex items-center gap-0.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors hover:border-[#4A4A4A] hover:text-white"
+                  className="flex items-center gap-0.5 rounded-md border px-3 py-1 text-[11px] font-medium transition-colors hover:border-[#4A4A4A] hover:text-white"
                   style={{ borderColor: "#2A2A2A", color: "#C9C9C9" }}
                 >
                   个人主页
@@ -445,7 +445,7 @@ export function UserPopover({
                     type="button"
                     disabled={reportBusy || todayReported === true || reportCats.length === 0 || reportText.trim().length < 100}
                     onClick={submitReport}
-                    className="rounded-full px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30"
+                    className="rounded-md px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30"
                     style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}
                   >
                     {reportBusy ? "提交中…" : "提交举报"}

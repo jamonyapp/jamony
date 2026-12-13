@@ -195,7 +195,7 @@ export function CommentSection({
               type="button"
               onClick={handleSendComment}
               disabled={!commentText.trim()}
-              className="rounded-full px-4 py-1.5 text-xs font-medium text-white transition-opacity disabled:opacity-30"
+              className="rounded-md px-4 py-1.5 text-xs font-medium text-white transition-opacity disabled:opacity-30"
               style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}
             >发送</button>
           </div>
@@ -282,7 +282,7 @@ export function CommentSection({
             <p className="mt-1 text-xs text-[#8A8A8A] line-clamp-2">{pendingDelete.content}</p>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => setPendingDelete(null)} className="px-4 py-1.5 text-xs text-[#9A9A9A] transition-colors hover:text-white">取消</button>
-              <button type="button" onClick={async () => { await handleDeleteComment(pendingDelete.id, pendingDelete.parent_id); setPendingDelete(null) }} className="rounded-full px-4 py-1.5 text-xs font-medium text-white" style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}>删除</button>
+              <button type="button" onClick={async () => { await handleDeleteComment(pendingDelete.id, pendingDelete.parent_id); setPendingDelete(null) }} className="rounded-md px-4 py-1.5 text-xs font-medium text-white" style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}>删除</button>
             </div>
           </div>
         </div>
@@ -296,21 +296,21 @@ export function CommentSection({
             <p className="mt-1 text-xs text-[#8A8A8A] line-clamp-2">{pendingReport.content}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {REPORT_REASONS.map((r) => (
-                <button key={r} type="button" onClick={() => setReportReason(r)} className="rounded-full px-3 py-1 text-xs transition-colors" style={reportReason === r ? { background: "linear-gradient(135deg, #FF33AA, #9933FF)", color: "#fff" } : { background: "#161616", color: "#8A8A8A" }}>{r}</button>
+                <button key={r} type="button" onClick={() => setReportReason(r)} className="rounded-md px-3 py-1 text-xs transition-colors" style={reportReason === r ? { background: "linear-gradient(135deg, #FF33AA, #9933FF)", color: "#fff" } : { background: "#161616", color: "#8A8A8A" }}>{r}</button>
               ))}
             </div>
             <textarea value={reportCustom} onChange={(e) => setReportCustom(e.target.value)} placeholder="请具体说明违规情况（至少 20 字）" rows={3} maxLength={90} className="mt-2 w-full resize-none rounded-lg border border-[#1A1A1A] bg-black px-3 py-2 text-xs text-white outline-none placeholder:text-[#555] focus:border-[#00AAFF]" />
             <p className="mt-1 text-right text-[10px] tabular-nums" style={{ color: reportCustom.trim().length >= 80 ? "#FF5C5C" : "#8A8A8A" }}>已输入 {reportCustom.trim().length} 字 · 20~90</p>
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={() => { setPendingReport(null); setReportReason(""); setReportCustom("") }} className="px-4 py-1.5 text-xs text-[#9A9A9A] transition-colors hover:text-white">取消</button>
-              <button type="button" disabled={!reportReason || reportCustom.trim().length < 20} onClick={handleReport} className="rounded-full px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30" style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}>提交举报</button>
+              <button type="button" disabled={!reportReason || reportCustom.trim().length < 20} onClick={handleReport} className="rounded-md px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30" style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}>提交举报</button>
             </div>
           </div>
         </div>
       )}
 
       {reportSent && (
-        <div className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-full px-4 py-2 text-xs text-white" style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}>举报已提交，感谢反馈</div>
+        <div className="fixed bottom-6 left-1/2 z-[70] -translate-x-1/2 rounded-md px-4 py-2 text-xs text-white" style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}>举报已提交，感谢反馈</div>
       )}
     </section>
   )

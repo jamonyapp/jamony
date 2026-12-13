@@ -50,7 +50,7 @@ function VinylCover({ track }: { track: Track }) {
 function Tag({ text, color }: { text: string; color: string }) {
   return (
     <span
-      className="rounded-full px-2.5 py-1 text-xs font-medium"
+      className="rounded-md px-2.5 py-1 text-xs font-medium"
       style={{ color, backgroundColor: `${color}26` }}
     >
       {text}
@@ -410,7 +410,7 @@ function WorkDetailInner() {
             <VinylCover track={track} />
             <div className={`absolute inset-0 flex items-center justify-center rounded-xl transition-colors ${isCurrentPlaying ? "bg-black/30" : "bg-black/0 group-hover:bg-black/30"}`}>
               <span
-                className={`flex h-12 w-12 items-center justify-center rounded-full bg-black/60 text-white backdrop-blur transition-all ${
+                className={`flex h-12 w-12 items-center justify-center rounded-md bg-black/60 text-white backdrop-blur transition-all ${
                   isCurrentPlaying
                     ? "scale-100 opacity-100"
                     : "scale-90 opacity-0 group-hover:scale-100 group-hover:opacity-100"
@@ -634,7 +634,7 @@ function WorkDetailInner() {
                   type="button"
                   onClick={handleSendComment}
                   disabled={!commentText.trim()}
-                  className="rounded-full px-4 py-1.5 text-xs font-medium text-white transition-opacity disabled:opacity-30"
+                  className="rounded-md px-4 py-1.5 text-xs font-medium text-white transition-opacity disabled:opacity-30"
                   style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}
                 >
                   发送
@@ -787,7 +787,7 @@ function WorkDetailInner() {
                     key={r}
                     type="button"
                     onClick={() => setReportReason(r)}
-                    className="rounded-full px-3 py-1 text-xs transition-colors"
+                    className="rounded-md px-3 py-1 text-xs transition-colors"
                     style={reportReason === r
                       ? { background: "linear-gradient(135deg, #FF33AA, #9933FF)", color: "#FFF" }
                       : { border: "1px solid #2A2A2A", color: "#9A9A9A" }}
@@ -817,7 +817,7 @@ function WorkDetailInner() {
                   type="button"
                   disabled={!reportReason || reportCustom.trim().length < 20}
                   onClick={handleReportWork}
-                  className="rounded-full px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30"
+                  className="rounded-md px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30"
                   style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}
                 >
                   提交举报
@@ -855,7 +855,7 @@ function WorkDetailInner() {
                     await handleDeleteComment(pendingDelete.id, pendingDelete.parent_id)
                     setPendingDelete(null)
                   }}
-                  className="rounded-full px-4 py-1.5 text-xs font-medium text-white"
+                  className="rounded-md px-4 py-1.5 text-xs font-medium text-white"
                   style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}
                 >
                   删除
@@ -885,7 +885,7 @@ function WorkDetailInner() {
                     key={r}
                     type="button"
                     onClick={() => setReportReason(r)}
-                    className="rounded-full px-3 py-1 text-xs transition-colors"
+                    className="rounded-md px-3 py-1 text-xs transition-colors"
                     style={reportReason === r
                       ? { background: "linear-gradient(135deg, #FF33AA, #9933FF)", color: "#fff" }
                       : { background: "#161616", color: "#8A8A8A" }}
@@ -915,7 +915,7 @@ function WorkDetailInner() {
                   type="button"
                   disabled={!reportReason || reportCustom.trim().length < 20}
                   onClick={handleReport}
-                  className="rounded-full px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30"
+                  className="rounded-md px-4 py-1.5 text-xs font-medium text-white disabled:opacity-30"
                   style={{ background: "linear-gradient(135deg, #FF33AA, #9933FF)" }}
                 >
                   提交举报
@@ -927,7 +927,7 @@ function WorkDetailInner() {
 
         {/* 举报成功提示 */}
         {reportSent && (
-          <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-full px-4 py-2 text-xs text-white" style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}>
+          <div className="fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-md px-4 py-2 text-xs text-white" style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}>
             举报已提交，感谢反馈
           </div>
         )}

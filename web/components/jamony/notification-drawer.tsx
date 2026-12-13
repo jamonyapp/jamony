@@ -310,7 +310,7 @@ export function NotificationDrawer({ open, onClose, onOpenNotice, versionDrift, 
                             className="w-full resize-none rounded-lg border border-[#2A2A2A] bg-[#0D0D0D] px-3 py-2 text-sm text-white outline-none focus:border-[#9933FF]" />
                           <div className="flex justify-end gap-2">
                             <button onClick={() => { setReplyingId(null); setReplyText("") }} className="text-xs text-[#9A9A9A] transition-colors hover:text-white">取消</button>
-                            <button onClick={() => handleQuickReply(n)} disabled={!replyText.trim()} className="rounded-full px-4 py-1 text-xs font-medium text-white disabled:opacity-30" style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}>发送</button>
+                            <button onClick={() => handleQuickReply(n)} disabled={!replyText.trim()} className="rounded-md px-4 py-1 text-xs font-medium text-white disabled:opacity-30" style={{ background: "linear-gradient(135deg, #00AAFF, #9933FF)" }}>发送</button>
                           </div>
                         </div>
                       ) : (
