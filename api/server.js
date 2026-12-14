@@ -5315,7 +5315,7 @@ async function wxOauthOpenid(code) {
 // 1214 欢哥令: 页头加 jamony logo(居中文案上方)——logo 走 app 域公开静态件, 三页共用模板一次全治
 // 1214 欢哥令二: 换 1:1 透明底 logo(新文件名隔离, 不动 web 8 处在用的不透明版); 透明自成形, 去 border-radius 裁角
 function payH5({ title, body, script, logo = true }) {
-  const logoHtml = logo ? `<img src="${PUBLIC_API_BASE}/jamony_logo_transparent.png" alt="jamony" width="64" height="64" style="display:block;margin:0 auto 12px"><p style="font-size:20px;font-weight:700;letter-spacing:1px;margin:0 0 28px">jamony</p>` : ''
+  const logoHtml = logo ? `<img src="${PUBLIC_API_BASE}/jamony_logo_transparent.png" alt="jamony" width="64" height="64" style="display:block;margin:0 auto 6px"><p style="font-size:20px;font-weight:700;letter-spacing:1px;margin:0 0 28px">jamony</p>` : ''
   return `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${title}</title></head>
 <body style="margin:0;background:#000;color:#fff;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center">
 <div style="text-align:center;padding:32px 24px;max-width:420px;width:100%">${logoHtml}${body}${script || ''}</div></body></html>`
