@@ -330,7 +330,7 @@ function setAuthCookie(res, user) {
     maxAge: TOKEN_MAX_AGE,
     sameSite: 'lax',
     // 1102 #14: Secure 属性做成 env 开关（默认 false=不写该属性，老包 http IP 直连零影响）
-    // 拨 true 的时点=壳域名包普及、IP 直连退役（Big Day 开下载区之后）
+    // 1215 已拨 true 提前于 BigDay：80端口日志实证老包零流量（仅存的 HTTP/1.1 全为 TLS websocket 升级形态）
     secure: process.env.COOKIE_SECURE === 'true',
   })
 }
