@@ -259,7 +259,7 @@ function ChannelStripImpl({
           ) : (
             <button type="button" onClick={() => { setPanDraft(panLabel); setEditingPan(true) }}
               className="rounded text-center font-mono text-[9px] transition-colors hover:bg-white/10"
-              style={{ color: MIXER_COLORS.textMuted, padding: "1px 4px" }} title="点击手动输入声相">
+              style={{ color: MIXER_COLORS.textMuted, padding: "1px 4px" }}>
               {panLabel}
             </button>
           )}

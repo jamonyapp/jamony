@@ -214,7 +214,6 @@ export function MixerFullscreen({
               <span
                 className="ml-1 shrink-0 font-mono text-xs tabular-nums"
                 style={{ color: MIXER_COLORS.text }}
-                title="超时将自动释放发表权"
               >
                 请在 <span style={{ color: MIXER_COLORS.pink }}>{Math.floor(countdownSec / 60)}m:{String(Math.floor(countdownSec % 60)).padStart(2, "0")}s</span> 内完成发表，超时将释放发表权。
               </span>
@@ -229,7 +228,6 @@ export function MixerFullscreen({
                 className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-transform hover:scale-105"
                 style={{ background: MIXER_COLORS.purple, color: "#FFFFFF" }}
                 aria-label="复位所有调参值"
-                title="复位所有调参值（音量/声像/总线/M/S/定位器/循环）"
               >
                 <RotateCcw size={12} />
                 复位所有调参值
@@ -242,7 +240,6 @@ export function MixerFullscreen({
                 onClick={onAbandonPublish}
                 className="shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10"
                 style={{ color: MIXER_COLORS.red, border: "1px solid rgba(255,51,102,0.5)" }}
-                title="释放当前发表权限，其他乐手可重新抢锁发表"
               >
                 放弃发表
               </button>
@@ -473,7 +470,6 @@ export function MixerFullscreen({
                 className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/10"
                 style={{ color: MIXER_COLORS.textMuted, border: `1px solid ${MIXER_COLORS.border}` }}
                 aria-label="回到开头"
-                title="回到开头"
               >
                 <SkipBack size={15} fill="currentColor" />
               </button>
@@ -507,7 +503,6 @@ export function MixerFullscreen({
                     border: `1px solid ${loop ? "rgba(187,238,0,0.5)" : MIXER_COLORS.border}`,
                   }}
                   aria-label="循环播放"
-                  title="循环播放（定位器生效时循环选区，否则整曲循环）"
                 >
                   <Repeat size={14} />
                 </button>
@@ -537,7 +532,6 @@ export function MixerFullscreen({
                 onClick={onClearMS}
                 className="shrink-0 rounded-md px-2 py-1 text-xs transition-colors hover:bg-white/10"
                 style={{ color: MIXER_COLORS.yellow, border: `1px solid ${MIXER_COLORS.border}` }}
-                title="发表要求所有分轨参与混音；M/S 仅试听用，一键清除"
               >
                 清除M/S
               </button>
