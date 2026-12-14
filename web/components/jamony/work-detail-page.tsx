@@ -459,7 +459,7 @@ function WorkDetailInner() {
                   onClick={() => {
                     router.push("/lobby")
                   }}
-                  className="flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-80"
+                  className="flex items-center justify-center gap-2 rounded-[10px] px-5 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-80"
                   style={{ background: "linear-gradient(135deg, #9933FF, #FF33AA)" }}
                 >
                   去房间大厅
