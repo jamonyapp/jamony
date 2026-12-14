@@ -42,7 +42,7 @@
       "target": [
         "dmg"
       ],
-      "icon": "icon-mac.png",
+      "icon": "jamony.icns",
       "category": "public.app-category.music",
       "extraResources": [
         {
