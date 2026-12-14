@@ -244,7 +244,7 @@ export function LeftColumn({
       {/* 底部按钮 */}
       {roomGone ? (
         <button disabled
-          className="flex items-center justify-center gap-2 rounded-[10px] px-4 py-3 text-base font-semibold cursor-not-allowed"
+          className="flex items-center justify-center gap-2 rounded-[10px] px-4 py-3 text-base font-semibold cursor-no-drop"
           style={{ background: "#222", color: "#666" }}>
           <PowerOff className="h-5 w-5" />
           房间已关闭
@@ -268,7 +268,7 @@ export function LeftColumn({
             </button>
           ) : (
             <button disabled
-              className="rounded-[10px] py-2.5 text-sm font-semibold cursor-not-allowed"
+              className="rounded-[10px] py-2.5 text-sm font-semibold cursor-no-drop"
               style={{ background: "#222", color: "#666" }}>
               连接中…
             </button>

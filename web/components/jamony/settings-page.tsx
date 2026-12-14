@@ -304,7 +304,7 @@ export function SettingsPage() {
               <FieldLabel hint={
                 nickLocked ? `${nickLockedDays}天后可修改` : nickRoomLocked ? "退出房间后可修改昵称" : "昵称1年内允许修改1次。"
               }>昵称</FieldLabel>
-              <input type="text" className={`${inputClass} ${nickDisabled ? "cursor-not-allowed opacity-50" : ""}`} maxLength={16} disabled={nickDisabled} style={{ background: "#141414", borderColor: "#2A2A2A" }} value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="给自己取个名字" />
+              <input type="text" className={`${inputClass} ${nickDisabled ? "cursor-no-drop opacity-50" : ""}`} maxLength={16} disabled={nickDisabled} style={{ background: "#141414", borderColor: "#2A2A2A" }} value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="给自己取个名字" />
             </div>
             <div>
               <FieldLabel>性别</FieldLabel>
@@ -340,7 +340,7 @@ export function SettingsPage() {
                 const disabled = !active && styles.length >= MAX_STYLES
                 return (
                   <button key={s} type="button" onClick={() => toggleStyle(s)} disabled={disabled}
-                    className={`rounded-md border px-3 py-1.5 text-xs transition-colors ${active ? "border-transparent" : disabled ? "cursor-not-allowed" : "hover:border-[#3A3A3A] hover:text-white"}`}
+                    className={`rounded-md border px-3 py-1.5 text-xs transition-colors ${active ? "border-transparent" : disabled ? "cursor-no-drop" : "hover:border-[#3A3A3A] hover:text-white"}`}
                     style={active ? { color: "#00AAFF", backgroundColor: "rgba(0,170,255,0.12)" } : { borderColor: "#2A2A2A", color: disabled ? "#5A5A5A" : "#B0B0B0" }}
                   >{s}</button>
                 )
@@ -386,7 +386,7 @@ export function SettingsPage() {
                   <span className="text-sm" style={{ color: "#B0B0B0" }}>未绑定</span>
                   <div className="relative">
                     <button type="button" onClick={() => { setPhoneTip(true); setTimeout(() => setPhoneTip(false), 2000) }}
-                      className="cursor-not-allowed rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: "#2A2A2A", color: "#6A6A6A" }}>
+                      className="cursor-no-drop rounded-lg border px-3 py-1.5 text-xs" style={{ borderColor: "#2A2A2A", color: "#6A6A6A" }}>
                       绑定手机号
                     </button>
                     {phoneTip && (
@@ -421,7 +421,7 @@ export function SettingsPage() {
           <h3 className="text-sm font-semibold" style={{ color: "#B0B0B0" }}>{hasPwd ? "修改密码" : "设置密码"}</h3>
           <button type="button" disabled={pwdMismatch || newPwd.length === 0}
             onClick={handleChangePassword}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-[10px] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-no-drop disabled:opacity-40"
             style={{ background: "#FF33AA" }}>
             {pwdSaved ? <><Check className="h-4 w-4" />{hasPwd ? "已修改" : "已设置"}</> : hasPwd ? "修改密码" : "设置密码"}
           </button>

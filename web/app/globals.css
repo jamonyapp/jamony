@@ -309,3 +309,13 @@ button:not(:disabled) { cursor: pointer; }
   cursor: pointer;
 }
 
+
+/* 1214 听众锁谱面（欢哥令）：alphaTab 渲染完后内部元素自带 cursor（.at-surface 等），
+   容器级 cursor-no-drop 会被子元素覆盖（刷新瞬间可见、渲染完消失的病根）——
+   必须 !important 压满整棵谱面树；滚轮滚动不受影响（cursor 只管指针形状）。 */
+.gp-listener-lock, .gp-listener-lock * { cursor: no-drop !important; }
+
+/* 1214 锁定光标总闸：Tailwind v4 工具类全在 @layer utilities，压不过上面不分层的
+   button:not(:disabled){cursor:pointer}（层外规则胜过任何层内规则）——
+   凡 cursor-no-drop 一律提到层外并 !important，按钮锁态光标才能落到位。 */
+.cursor-no-drop { cursor: no-drop !important; }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Circle, Square, ChevronDown, ChevronLeft, ChevronRight, Disc3, Headphones, ArrowRight, Download, Ban, Check, X, ChevronUp, SlidersHorizontal, Play, Pause, Printer, Search, Hourglass, Repeat, SkipBack, Trash2 } from "lucide-react"
+import { Circle, Square, ChevronDown, ChevronLeft, ChevronRight, Disc3, Headphones, ArrowRight, Download, Ban, Check, X, ChevronUp, SlidersHorizontal, Play, Pause, Search, Hourglass, Repeat, SkipBack, Trash2 } from "lucide-react"
 import { type RecordingSession, type Track, type RoomScore, type GpMix } from "@/lib/jam-data"
 import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 import { MixerFullscreen } from "@/components/mixer/mixer-fullscreen"
@@ -54,7 +54,7 @@ function ToolbarMenu({ value, options, onPick, title, icon, disabled }: { value:
       <button
         onClick={() => { if (!disabled) setOpen((v) => !v) }}
         title={title}
-        className={`flex h-6 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-[6px] px-1 text-[11px] transition-colors ${disabled ? "cursor-not-allowed opacity-40" : open ? "bg-white/12 text-white" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+        className={`flex h-6 shrink-0 items-center gap-0.5 whitespace-nowrap rounded-[6px] px-1 text-[11px] transition-colors ${disabled ? "cursor-no-drop opacity-40" : open ? "bg-white/12 text-white" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
       >
         {icon}
         <span className="truncate">{options.find((o) => o.v === value)?.t ?? value}</span>
@@ -99,30 +99,48 @@ function fmt(total: number) {
 }
 
 // 帮助按钮 — 圆圈问号
+// 1214 修复:气泡原 absolute 挂按钮下,被 session 列表 overflow-y-auto 裁截(overflow 裁剪看 DOM 祖先链,z-index 救不了)
+// ——照 1126 HoverTip 正解改 fixed 定位,坐标 JS 量按钮 rect;DOM 仍留在 ref 内=外点关闭逻辑不变;
+// 点击型补滚动即关(fixed 挂空防护,hover 型无此问题);x 轴按 w-56=224px 贴 viewport 右沿收紧防出屏。
 function HelpTip({ text }: { text: string }) {
-  const [show, setShow] = useState(false)
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const ref = useRef<HTMLDivElement>(null)
+  const btnRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (!show) return
+    if (!pos) return
     function handleClick(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setShow(false)
+      if (ref.current && !ref.current.contains(e.target as Node)) setPos(null)
     }
+    function close() { setPos(null) }
     document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
-  }, [show])
+    window.addEventListener("scroll", close, true)
+    return () => {
+      document.removeEventListener("mousedown", handleClick)
+      window.removeEventListener("scroll", close, true)
+    }
+  }, [pos])
+
+  function toggle() {
+    if (pos) { setPos(null); return }
+    const r = btnRef.current?.getBoundingClientRect()
+    if (!r) return
+    setPos({ x: Math.max(8, Math.min(r.left, window.innerWidth - 224 - 8)), y: r.bottom + 4 })
+  }
 
   return (
     <div className="relative" ref={ref}>
       <button
-        onClick={() => setShow((o) => !o)}
+        ref={btnRef}
+        onClick={toggle}
         className="grid size-4 place-items-center rounded-full bg-accent text-[10px] text-muted-foreground transition-colors hover:bg-accent/80 hover:text-foreground"
         aria-label="帮助"
       >
         ?
       </button>
-      {show && (
-        <div className="absolute left-0 top-full z-20 mt-1 w-56 rounded-[8px] border border-border bg-popover p-2.5 text-[11px] leading-relaxed text-popover-foreground shadow-lg">
+      {pos && (
+        <div className="fixed z-[2000] w-56 rounded-[8px] border border-border bg-popover p-2.5 text-[11px] leading-relaxed text-popover-foreground shadow-lg"
+          style={{ left: pos.x, top: pos.y }}>
           {text}
         </div>
       )}
@@ -167,9 +185,9 @@ function DropdownSelect({
         disabled={disabled}
         className={`flex items-center gap-1 rounded-[6px] px-2 py-1 text-[11px] font-bold transition-colors ${
           isDecided
-            ? `${activeOption?.className || "bg-accent text-foreground"}${disabled ? " cursor-not-allowed opacity-80" : ""}`  // 1028: 锁定只锁交互不吞色——授权/拒绝定案色恒显
+            ? `${activeOption?.className || "bg-accent text-foreground"}${disabled ? " cursor-no-drop opacity-80" : ""}`  // 1028: 锁定只锁交互不吞色——授权/拒绝定案色恒显
             : disabled
-              ? "cursor-not-allowed bg-accent/50 text-muted-foreground/40"
+              ? "cursor-no-drop bg-accent/50 text-muted-foreground/40"
               : "bg-accent text-muted-foreground hover:bg-accent/80 hover:text-foreground"
         }`}
       >
@@ -1257,7 +1275,7 @@ function RecordingPanel({
             onClick={() => (recording ? stopRecording() : !stopping && startRecording())}
             disabled={stopping || showFinalizing}
             aria-label={recording ? "停止录音" : "开始录音"}
-            className={`flex min-w-[60px] items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-bold text-white transition-transform hover:scale-[1.03] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100 ${
+            className={`flex min-w-[60px] items-center justify-center gap-1 rounded-md px-2.5 py-1 text-xs font-bold text-white transition-transform hover:scale-[1.03] disabled:cursor-no-drop disabled:opacity-50 disabled:hover:scale-100 ${
               recording ? "bg-destructive" : "bg-brand-pink"
             }`}
           >
@@ -1605,12 +1623,12 @@ function SessionCard({
             const isMine = isClaimed && session.publisher_user_id === currentUserId
             const isOthers = isClaimed && !isMine
             if (session.status === "published") return (
-              <button disabled className="flex items-center justify-center cursor-not-allowed rounded-md bg-brand-green/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-60">
+              <button disabled className="flex items-center justify-center cursor-no-drop rounded-md bg-brand-green/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-60">
                 已发表
               </button>
             )
             if (isOthers || claiming) return (
-              <button disabled className={`flex items-center justify-center cursor-not-allowed rounded-md bg-brand-blue/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-40 ${claiming ? "animate-pulse" : ""}`}>
+              <button disabled className={`flex items-center justify-center cursor-no-drop rounded-md bg-brand-blue/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-40 ${claiming ? "animate-pulse" : ""}`}>
                 {claiming ? "占位中" : "发表中"}
               </button>
             )
@@ -1620,7 +1638,7 @@ function SessionCard({
             if (!myTrackHere) return (
               <HoverTip label="仅本段落中存在有效分轨的用户可发表">
                 <button disabled
-                  className="flex items-center justify-center cursor-not-allowed rounded-md border border-white/50 bg-secondary px-2.5 py-1 text-[11px] font-bold text-white/50"
+                  className="flex items-center justify-center cursor-no-drop rounded-md border border-white/50 bg-secondary px-2.5 py-1 text-[11px] font-bold text-white/50"
                 >
                   去发表
                 </button>
@@ -1631,7 +1649,7 @@ function SessionCard({
             if (tooShortForPublish) return (
               <HoverTip label={`该段落时长 ${durationSecs} 秒，不足 1 分钟，无法发表。`}>
                 <button disabled
-                  className="flex items-center justify-center cursor-not-allowed rounded-md border border-white/50 bg-secondary px-2.5 py-1 text-[11px] font-bold text-white/50"
+                  className="flex items-center justify-center cursor-no-drop rounded-md border border-white/50 bg-secondary px-2.5 py-1 text-[11px] font-bold text-white/50"
                 >
                   去发表
                 </button>
@@ -1651,7 +1669,7 @@ function SessionCard({
                   className={`flex items-center justify-center rounded-md px-2.5 py-1 text-[11px] font-bold text-white transition-all duration-200 ${
                     canPublish
                       ? `${isMine ? "bg-brand-blue-deep" : "bg-brand-blue"} hover:scale-[1.03]`
-                      : "cursor-not-allowed bg-brand-blue/40 opacity-40"
+                      : "cursor-no-drop bg-brand-blue/40 opacity-40"
                   }`}
                 >
                   {isMine ? "发表中" : "去发表"}
@@ -1666,7 +1684,7 @@ function SessionCard({
                 onClick={() => canDelete && setDelConfirm(true)}
                 disabled={!canDelete}
                 aria-label="删除该录音"
-                className="grid size-6 place-items-center rounded-[6px] text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                className="grid size-6 place-items-center rounded-[6px] text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-no-drop disabled:opacity-40 disabled:hover:bg-transparent"
               >
                 <Trash2 className="size-3.5" />
               </button>
@@ -1825,7 +1843,7 @@ function TrackRow({
             </HoverTip>
           ) : (
             <HoverTip label="音轨准备中">
-              <span className="grid size-5 place-items-center cursor-not-allowed text-muted-foreground/40">
+              <span className="grid size-5 place-items-center cursor-no-drop text-muted-foreground/40">
                 <span className="size-3 text-[8px] font-bold text-muted-foreground/30">⏳</span>
               </span>
             </HoverTip>
@@ -1839,7 +1857,7 @@ function TrackRow({
             </HoverTip>
           ) : (
             <HoverTip label="音轨准备中">
-              <span className="grid size-5 place-items-center cursor-not-allowed text-muted-foreground/40">
+              <span className="grid size-5 place-items-center cursor-no-drop text-muted-foreground/40">
                 <span className="size-3 text-[8px] font-bold text-muted-foreground/30">⏳</span>
               </span>
             </HoverTip>
@@ -2084,6 +2102,9 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
   }
   const playingRef = useRef(false)
   playingRef.current = playing  // 事件回调防陈旧闭包
+  // 1214 欢哥裁决:听众锁谱面——beat 拖选/单击定起点/拖拽预览全部只认合奏者;ref 同款防陈旧闭包
+  const canMixRef = useRef(canMix ?? true)
+  canMixRef.current = canMix ?? true
   // 倍速（10-10 步骤⑤）：房级、播放瞬间定版（与混音同语义）；score.speed=服务器真相源
   // （gp-speed 广播在 chat-socket 合并进 realtimeScore），emit 侧已乐观合并，这里无本地 state；
   // 服务器 tempo ×speed 烤进 live MIDI → 音频同倍速，本地 playbackSpeed 同设 → 指针/滚动/节拍器同船变速
@@ -2287,7 +2308,7 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
         // 选段（1012 ⑥-2b beat级）：暂停态按下记 A，松开记 B——beat 级精确（absolutePlaybackStart 官方语义，
         // 同 alphaTab demo 可精确到音符）；同 beat 单击=定起点（10-09 原语义）或清选区（已有选区时）。播放中锁
         real.beatMouseDown?.on?.((beat) => {
-          if (cancelled || playingRef.current || !beat) return
+          if (cancelled || playingRef.current || !canMixRef.current || !beat) return
           selDownTickRef.current = typeof beat.absolutePlaybackStart === "number" ? beat.absolutePlaybackStart : null
           selDownBeatRef.current = beat
           const st = (beat as { voice?: { bar?: { staff?: { track?: { index?: number } } } } }).voice?.bar?.staff?.track
@@ -2295,13 +2316,13 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
         })
         // 拖选实时预览（1012）：拖动经过的 beat 即时染色（demo 同款——用户需要"已经开始选了"的反馈）
         real.beatMouseMove?.on?.((beat) => {
-          if (cancelled || playingRef.current || !beat) return
+          if (cancelled || playingRef.current || !canMixRef.current || !beat) return
           const downBeat = selDownBeatRef.current
           if (downBeat === null || downBeat === undefined) return
           try { apiRef.current?.highlightPlaybackRange?.(downBeat, beat) } catch (e) { /* 预览失败无碍 */ }
         })
         real.beatMouseUp?.on?.((beat) => {
-          if (cancelled || playingRef.current || !beat) return
+          if (cancelled || playingRef.current || !canMixRef.current || !beat) return
           const downTick = selDownTickRef.current
           selDownTickRef.current = null
           selDownBeatRef.current = null
@@ -2632,20 +2653,25 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
         {loading && !err && <p className="absolute inset-x-0 top-2 z-10 text-center text-[11px]" style={{ color: "#8A8A8A" }}>谱面渲染中…</p>}
         {err && <p className="absolute inset-0 z-10 grid place-items-center bg-[#0A0A0A] px-6 text-center text-xs" style={{ color: "#FF5C5C" }}>{err}</p>}
         {/* select-none：拖选谱面时禁浏览器"复制式"文本选中（1012 欢哥实测干扰视觉）——选区视觉只归 .at-selection */}
-        <div ref={viewportRef} className="h-full select-none overflow-auto scrollbar-thin" style={{ background: "#fff" }}>
-          <div ref={containerRef} />
+        <div ref={viewportRef} className={`h-full select-none overflow-auto scrollbar-thin ${!canMix ? "gp-listener-lock" : ""}`} style={{ background: "#fff" }}>
+          {/* 1214 欢哥裁决改道:不再追着每个弹窗抬 z(打地鼠),改 isolate 关门——本树根造 stacking context,
+              alphaTab 光标层 inline z-1000(黄小节/紫指针/选区)被封在谱面内部,树整体回普通流,
+              任何蒙版(哪怕 z-50)都能罩住。1012「弹层家族整体压过 1000」旧策自此只作冗余保险。 */}
+          <div ref={containerRef} className="isolate" />
         </div>
       </div>
       {/* 底部工具栏（10-09 欢哥定稿布局）：走带+分轨+工作站功能全收这里，不占谱面水平空间。
-          1014 欢哥定稿：gap-0.5 收紧间距（内容刚性放不下时收紧而非截断）；justify-center 整体居中左右对称 */}
-      <div className="relative flex h-9 shrink-0 items-center justify-center gap-0.5 border-t border-white/10 px-2.5">
+          1014 欢哥定稿：收紧间距（内容刚性放不下时收紧而非截断）；justify-center 整体居中左右对称。
+          1214 欢哥令：打印钮移除（客户端弹窗被壳闸 deny=死钮，判定无用）——腾出 28+2=30px
+          由剩余 10 个间隔均分（每档+3px），gap 2px→5px，整排总宽不变、呼吸更匀 */}
+      <div className="relative flex h-9 shrink-0 items-center justify-center gap-[5px] border-t border-white/10 px-2.5">
         {/* 走带进度线：播放中=真实位置（秒步进+1s线性过渡抹平）；未播放=可点设起始位置（本地指针预览，谁点播放用谁的位置） */}
         {totalMs > 0 && (
           <div
-            className={`absolute inset-x-0 top-0 z-10 h-1.5 ${playing ? "" : "cursor-pointer"}`}
+            className={`absolute inset-x-0 top-0 z-10 h-1.5 ${playing || !canMix ? "" : "cursor-pointer"}`}
             title={playing ? undefined : "点击设定起始位置（播放从这里开始）"}
             onPointerDown={(e) => {
-              if (playing) return
+              if (playing || !canMix) return
               const rect = e.currentTarget.getBoundingClientRect()
               const ms = Math.max(0, Math.min(totalMs, ((e.clientX - rect.left) / rect.width) * totalMs))
               setScrubMs(ms)
@@ -2665,7 +2691,7 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
           return (
           <button
             onClick={() => {
-              if (pending) return
+              if (pending || !canMix) return
               if (playing) { setPending(true); onPlay?.(Math.round(rewMs)) }  // 播放中=房级走带重开（range 时服务器本就从A起播）
               else {
                 const baked = rewMs * speedRef.current  // 原速域→本地烤速域（指针/起始位同域）
@@ -2675,7 +2701,7 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
             }}
             disabled={pending}
             title={(playing ? "回到开头重播" : "回到开头") + (rewMs > 0 ? "（选区起点）" : "")}
-            className="flex h-6 w-6 shrink-0 items-center justify-center text-white transition-opacity hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+            className={`flex h-6 w-6 shrink-0 items-center justify-center text-white transition-opacity hover:opacity-70 disabled:cursor-no-drop disabled:opacity-50 ${!canMix ? "cursor-no-drop opacity-40" : ""}`}
           >
             <SkipBack className="size-3.5" fill="currentColor" />
           </button>
@@ -2684,14 +2710,14 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
         {(onPlay || onPause) && (
           <button
             onClick={() => {
-              if (pending) return
+              if (pending || !canMix) return
               setPending(true)
               // 倍速边界换算：scrubMs 是本地烤速域 → ×spd 转原速域发服务器（服务器裁剪按原速 tempo 积分）
               playing ? onPause?.() : onPlay?.(Math.round(scrubMs * speedRef.current))
             }}
             disabled={pending}
             title={playing ? "暂停" : "播放"}
-            className="flex h-6 w-6 shrink-0 items-center justify-center text-white transition-opacity hover:opacity-70 disabled:cursor-not-allowed disabled:opacity-50"
+            className={`flex h-6 w-6 shrink-0 items-center justify-center text-white transition-opacity hover:opacity-70 disabled:cursor-no-drop disabled:opacity-50 ${!canMix ? "cursor-no-drop opacity-40" : ""}`}
           >
             {pending ? <span className="text-[10px]">…</span> : playing ? <Pause className="size-3.5" fill="currentColor" /> : <Play className="size-4" fill="currentColor" />}
           </button>
@@ -2762,20 +2788,20 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
                           <button
                             onClick={(e) => { e.stopPropagation(); toggleSolo(t.index) }}
                             title={!canMix ? "由合奏者控制" : mixLocked ? "播放中不能调整，请先暂停（混音于播放时生效）" : "独奏（房级，全员同步）"}
-                            className={`grid h-4 w-[18px] place-items-center rounded text-[9px] font-bold transition-colors ${!canMix || mixLocked ? "cursor-not-allowed opacity-40" : ""} ${mix.solos?.includes(t.index) ? "text-black" : "bg-white/10 text-white/45 hover:text-white/85"}`}
+                            className={`grid h-4 w-[18px] place-items-center rounded text-[9px] font-bold transition-colors ${!canMix || mixLocked ? "cursor-no-drop opacity-40" : ""} ${mix.solos?.includes(t.index) ? "text-black" : "bg-white/10 text-white/45 hover:text-white/85"}`}
                             style={mix.solos?.includes(t.index) ? { background: "#BBEE00" } : undefined}
                           >S</button>
                           <button
                             onClick={(e) => { e.stopPropagation(); toggleMute(t.index) }}
                             title={!canMix ? "由合奏者控制" : mixLocked ? "播放中不能调整，请先暂停（混音于播放时生效）" : "静音（房级，全员同步）"}
-                            className={`grid h-4 w-[18px] place-items-center rounded text-[9px] font-bold transition-colors ${!canMix || mixLocked ? "cursor-not-allowed opacity-40" : ""} ${mix.mutes?.includes(t.index) ? "text-black" : "bg-white/10 text-white/45 hover:text-white/85"}`}
+                            className={`grid h-4 w-[18px] place-items-center rounded text-[9px] font-bold transition-colors ${!canMix || mixLocked ? "cursor-no-drop opacity-40" : ""} ${mix.mutes?.includes(t.index) ? "text-black" : "bg-white/10 text-white/45 hover:text-white/85"}`}
                             style={mix.mutes?.includes(t.index) ? { background: "#FF5C5C" } : undefined}
                           >M</button>
                         </span>
                       </div>
                       {/* 单轨音量（房级）：本地即时+尾随120ms上报；听众只读；播放中锁定（pointer-events 断交互，title 放外层才能悬停显示） */}
                       <div
-                        className={`mt-1 flex items-center gap-1.5 pl-6 ${!canMix || mixLocked ? "cursor-not-allowed" : ""}`}
+                        className={`mt-1 flex items-center gap-1.5 pl-6 ${!canMix || mixLocked ? "cursor-no-drop" : ""}`}
                         onClick={(e) => e.stopPropagation()}
                         title={!canMix ? "由合奏者控制" : mixLocked ? "播放中不能调整，请先暂停（混音于播放时生效）" : undefined}
                       >
@@ -2802,15 +2828,16 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
           <button
             onClick={() => { if (!speedLocked && canMix) onCountin?.(!countin) }}
             title={!canMix ? "由合奏者控制" : speedLocked ? "播放中不能切换，请先暂停（预备拍于播放时生效）" : countin ? "预备拍开着 · 播放前数一小节再进" : "预备拍（播放前数一小节再进，全员同步）"}
-            className={`flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${!canMix || speedLocked ? "cursor-not-allowed opacity-40" : ""} ${countin ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+            className={`flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${!canMix || speedLocked ? "cursor-no-drop opacity-40" : ""} ${countin ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
           >
             <Hourglass className="size-3.5" />
           </button>
-          {/* 节拍器（1011自研版）：本地各自开关不进房混——WebAudio 硬时钟直调，与谱子音频同式对齐 */}
+          {/* 节拍器（1011自研版）：本地各自开关不进房混——WebAudio 硬时钟直调，与谱子音频同式对齐；
+              1214 欢哥令：听众锁——听众不跟着打，开着无意义 */}
           <button
-            onClick={() => setMetronome((v) => !v)}
+            onClick={() => { if (!canMix) return; setMetronome((v) => !v) }}
             title={metronome ? "节拍器开着（本地）· 点击关闭" : "节拍器（本地各自开关，不影响他人）"}
-            className={`flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${metronome ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+            className={`flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${!canMix ? "cursor-no-drop opacity-40" : ""} ${metronome ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
           >
             <MetronomeIcon className="size-3.5" />
           </button>
@@ -2818,7 +2845,7 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
               ⚠️播放中不锁（第N遍中途关=本遍播完即止）——与M/S/倍速/countin"烤进流"不同类 */}
           <button
             onClick={() => { if (canMix) onLoop?.(!loop) }}
-            className={`jamony-tip-host flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${!canMix ? "cursor-not-allowed opacity-40" : loop ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
+            className={`jamony-tip-host flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] transition-colors ${!canMix ? "cursor-no-drop opacity-40" : loop ? "bg-white/12 text-[#BBEE00]" : "text-white/70 hover:bg-white/10 hover:text-white"}`}
           >
             <Repeat className="size-3.5" />
             <span className="jamony-tip right-0 top-full mt-1.5">{!canMix ? "由合奏者控制" : loop ? "循环开着 · 播完自动从头再来，点击关闭" : "循环播放（播完自动从头再来）"}</span>
@@ -2850,13 +2877,6 @@ function GpWorkstation({ score, canClear, onClear, gpState, onPlay, onPause, onM
             ]}
             onPick={(v) => applyView({ layout: v })}
           />
-          <button
-            onClick={() => { try { apiRef.current?.print?.() } catch (e) { /* 打印窗口被拦等 */ } }}
-            title="打印谱面（本地打印机）"
-            className="flex h-6 w-7 shrink-0 items-center justify-center rounded-[6px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            <Printer className="size-3.5" />
-          </button>
 
       </div>
     </div>

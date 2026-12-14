@@ -293,7 +293,7 @@ function ChatPanel({ roomId }: { roomId?: string }) {
                 <span><UserPopover nickname={msg.author}>{msg.author}</UserPopover></span>
                 <span style={{ color: "#666" }}>{msg.time}</span>
               </div>
-              <div className="mt-0.5 max-w-[85%] whitespace-pre-wrap break-words rounded-[8px] px-2 py-1 text-xs text-white"
+              <div className="mt-0.5 max-w-full whitespace-pre-wrap break-words rounded-[8px] px-2 py-1 text-xs text-white"
                 style={msg.isSelf ? { background: "#9933FF" } : { background: "rgba(255,255,255,0.08)" }}>
                 {msg.content}
               </div>

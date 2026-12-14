@@ -42,7 +42,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
     <DialogCtx.Provider value={{ confirm, alert }}>
       {children}
       {req && (
-        <div className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60" onMouseDown={(e) => { downOnOverlay.current = e.target === e.currentTarget }} onClick={(e) => { if (e.target === e.currentTarget && downOnOverlay.current) req.mode === "confirm" && close(false) }}>
+        <div className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60" onMouseDown={(e) => { downOnOverlay.current = e.target === e.currentTarget }} onClick={(e) => { if (e.target === e.currentTarget && downOnOverlay.current) req.mode === "confirm" && close(false) }}>
           <div className="w-[360px] max-w-[90vw] rounded-[10px] border p-5" style={{ background: "#0D0D0D", borderColor: "#1A1A1A" }} onClick={(e) => e.stopPropagation()}>
             <p className="text-[15px] font-semibold text-white">{req.options?.title || (req.mode === "confirm" ? "确认操作" : "提示")}</p>
             <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed" style={{ color: "#C8C8C8" }}>{req.message}</p>

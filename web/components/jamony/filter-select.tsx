@@ -105,7 +105,7 @@ export function FilterSelect({
         onClick={() => (open ? setRect(null) : openMenu())}
         className={`relative flex w-full items-center border text-left text-white transition-colors ${
           VARIANT_BTN[variant]
-        } ${btnBorder} ${disabled ? "cursor-not-allowed opacity-50" : ""} ${className}`}
+        } ${btnBorder} ${disabled ? "cursor-no-drop opacity-50" : ""} ${className}`}
         style={{ color: textColor }}
       >
         <span className="min-w-0 flex-1 truncate">{selected ? selected.label : label}</span>

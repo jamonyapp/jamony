@@ -1535,7 +1535,7 @@ function Footer({
         <button
           onClick={onPublish}
           disabled={publishDisabled}
-          className="rounded-[10px] px-5 py-1.5 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-[10px] px-5 py-1.5 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.97] disabled:cursor-no-drop disabled:opacity-50"
           style={{ background: "linear-gradient(90deg,#9933FF,#FF33AA)" }}
         >
           一键发表

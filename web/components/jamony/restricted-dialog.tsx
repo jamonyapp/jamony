@@ -36,7 +36,7 @@ export function RestrictedProvider({ children }: { children: React.ReactNode }) 
       {children}
       {msg !== null && (
         <div
-          className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60"
+          className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60"
           onMouseDown={(e) => { downOnOverlay.current = e.target === e.currentTarget }}
           onClick={(e) => { if (e.target === e.currentTarget && downOnOverlay.current) setMsg(null) }}
         >

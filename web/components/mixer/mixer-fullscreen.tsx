@@ -254,7 +254,7 @@ export function MixerFullscreen({
                 type="button"
                 onClick={onPublishClick}
                 disabled={publishButton.disabled || publishButton.busy}
-                className="shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed"
+                className="shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-no-drop"
                 style={{
                   // 1031 六轮欢哥：填充恒品牌蓝与卡片「去发表」同色（#00AAFF 同源）；
                   // 七轮：文案白字（深字衬暗整钮=「颜色偏深」的观感元凶）

@@ -212,7 +212,7 @@ export function PaywallModal({ open, onClose, reason, onPaid }: {
 
   return (
     <div
-      className="fixed inset-0 z-[400] flex items-center justify-center bg-black/60"
+      className="fixed inset-0 z-[1200] flex items-center justify-center bg-black/60"
       onMouseDown={(e) => { downOnOverlay = e.target === e.currentTarget }}
       onClick={(e) => { if (e.target === e.currentTarget && downOnOverlay) onClose() }}
     >
