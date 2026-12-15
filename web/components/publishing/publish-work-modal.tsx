@@ -999,11 +999,10 @@ export default function PublishWorkModal({
                 {/* 作者 chips */}
                 <div className="flex flex-wrap gap-1.5">
                   {nonAnonAuthors.map((a) => (
-                    // 1216 欢哥令: 头像+昵称裸排——无边框无背景(纯文字色即可)
+                    // 1216 欢哥令: 头像+昵称裸排无边框无背景;昵称=正常白字(looper芯保持原样不动)
                     <span
                       key={a.id}
-                      className="flex items-center gap-1.5 text-sm"
-                      style={{ color: "#9933FF" }}
+                      className="flex items-center gap-1.5 text-sm text-white"
                     >
                       <Avatar nickname={a.name} avatarUrl={a.avatarUrl} size={20} />
                       {a.name}
