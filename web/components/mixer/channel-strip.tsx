@@ -179,10 +179,10 @@ function FaderMeter({
             }} />
             {/* 0dB 参考线 */}
             <div className="pointer-events-none absolute inset-x-0 h-px" style={{ bottom: `${dbToPercent(0)}%`, background: "#666" }} />
-            {/* 推子手柄（位置 = gain 的 dB 位置，电平不超过此高度） */}
-            <div className="absolute left-1/2 h-3 w-[14px] rounded-sm"
+            {/* 推子手柄（1216 欢哥令: 正圆,直径=槽宽24px;原 h-3 w-[14px] 椭圆且小于槽宽） */}
+            <div className="absolute left-1/2 h-6 w-6 rounded-full"
               style={{ bottom: `${faderPercent}%`, transform: "translateX(-50%) translateY(50%)", background: "#e8e8e8", boxShadow: "0 1px 4px rgba(0,0,0,0.7)" }}>
-              <div className="absolute left-1/2 top-1/2 h-px w-2.5 -translate-x-1/2 -translate-y-1/2" style={{ background: accent }} />
+              <div className="absolute left-1/2 top-1/2 h-px w-3 -translate-x-1/2 -translate-y-1/2" style={{ background: accent }} />
             </div>
           </div>
         </div>
@@ -232,13 +232,38 @@ function ChannelStripImpl({
   const panLabel = pan === 0 ? "C" : pan < 0 ? `L${Math.round(-pan * 100)}` : `R${Math.round(pan * 100)}`
   const faderDB = gainToDB(volume)
 
+  // 1216 dB值双击输入(欢哥令,pan值同款交互): 输入范围-60~+6dB,C=0归位;Escape取消
+  const [editingDb, setEditingDb] = useState(false)
+  const [dbDraft, setDbDraft] = useState("")
+  const commitDb = () => {
+    setEditingDb(false)
+    const raw = dbDraft.trim().toUpperCase()
+    let n: number
+    if (raw === "C") n = 0
+    else n = Number.parseFloat(raw.replace("+", ""))
+    if (!Number.isFinite(n)) return
+    handleVolume(dbToGain(Math.max(MIN_DB, Math.min(MAX_DB, n))))
+  }
+
   return (
     <div className="flex h-full shrink-0 flex-col items-center gap-2 rounded-lg px-2 py-3"
       style={{ width: isMaster ? 96 : 72, background: isMaster ? "#15151f" : MIXER_COLORS.panel, boxShadow: `inset 0 0 0 1px ${isMaster ? MIXER_COLORS.purple + "55" : "#2a2a2a"}` }}>
-      {/* dB 值（推子增益 dB） */}
-      <div className="rounded px-1 font-mono text-[10px] tabular-nums" style={{ color: MIXER_COLORS.textMuted }}>
-        {volume <= 0.0001 ? "-∞" : `${faderDB > 0 ? "+" : ""}${faderDB.toFixed(1)}`}
-      </div>
+      {/* dB 值（推子增益 dB；1216 双击输入，pan 值同款） */}
+      {editingDb ? (
+        <input autoFocus value={dbDraft}
+          onChange={(e) => setDbDraft(e.target.value)}
+          onBlur={commitDb}
+          onKeyDown={(e) => { if (e.key === "Enter") commitDb(); if (e.key === "Escape") setEditingDb(false) }}
+          className="rounded bg-black px-1 py-0.5 text-center font-mono text-[10px] tabular-nums outline-none"
+          style={{ color: MIXER_COLORS.text, boxShadow: `0 0 0 1px ${MIXER_COLORS.pink}`, width: 44 }}
+          aria-label="输入增益 dB，范围 -60 到 +6，C 归零" />
+      ) : (
+        <button type="button" onDoubleClick={() => { setDbDraft(volume <= 0.0001 ? "-60" : faderDB.toFixed(1)); setEditingDb(true) }}
+          className="rounded px-1 font-mono text-[10px] tabular-nums transition-colors hover:bg-white/10"
+          style={{ color: MIXER_COLORS.textMuted }} title="双击输入 dB 值">
+          {volume <= 0.0001 ? "-∞" : `${faderDB > 0 ? "+" : ""}${faderDB.toFixed(1)}`}
+        </button>
+      )}
 
       {/* 推子 + 电平一体槽 */}
       <div className="flex min-h-0 flex-1 items-stretch justify-center">
