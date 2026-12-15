@@ -4702,6 +4702,11 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
     const authIds = new Set(humanRows.map(t => String(t.id)))
     const looperIds = new Set(authRowsAll.rows.filter(t => t.is_system).map(t => String(t.id)))
     const sentIds = new Set(mpTracks.map(t => String(t.track_id)))
+    // 1216 欢哥令「修到完美」: looper M=排除出作品正门——客户端在 mix_params 里的 looper 才算「在作品里」,
+    // 与真人同标准受闸3/参数域终审(在场就得有声,推子最低也被点名);不在 mix_params=已M排除,零豁免零署名。
+    // 终审面=人类轨全量+在场的 looper轨(跟随客户端的语义保留,但「跟随」从免检改为同检)。
+    const looperRowsSent = authRowsAll.rows.filter(t => t.is_system && sentIds.has(String(t.id)))
+    const auditRows = [...humanRows, ...looperRowsSent]
     // 对齐只比人类轨（looper 跟随客户端、豁免——与终审豁免同口径）；未知轨 id 一律拒
     const missingIds = [...authIds].filter(id => !sentIds.has(id))
     const unknownIds = [...sentIds].filter(id => !authIds.has(id) && !looperIds.has(id))
@@ -4746,7 +4751,7 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
     if (mpB !== Infinity) {
       const silentNames = []
       const headSkip = 0.05
-      await Promise.all(humanRows.map(async t => {
+      await Promise.all(auditRows.map(async t => {
         if (!t.file_path) return
         const a = Math.max(mpA, headSkip) // 头 50ms 豁免=归一化爆音免疫
         const v = await probeVolumeDb(t.file_path, a, Math.max(mpB - a, 0.1))
@@ -4788,7 +4793,7 @@ app.post('/api/rooms/:code/sessions/:sid/publish', requireAuth, upload.fields([{
     //    探测失败保守放行(与闸3 同哲学)
     if (mpB === Infinity) {
       const headSkipFull = 0.05
-      await Promise.all(humanRows.filter(t => t.file_path).map(async t => {
+      await Promise.all(auditRows.filter(t => t.file_path).map(async t => {
         const dur = await progProbeDurationSec(t.file_path)
         const v = dur ? await probeVolumeDb(t.file_path, headSkipFull, Math.max(dur - headSkipFull, 0.1)) : null
         const tGain = gainById.get(String(t.id)) ?? 1

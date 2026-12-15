@@ -1009,11 +1009,16 @@ function RecordingPanel({
       return
     }
     // 档2·MS: 有被M/被独奏轨(独奏=其余全算被静音,1031语义;悬停预判已删——常亮方案判定收拢于此)
-    const engIds = mixerEngine.tracks.map(t => t.id)
-    const hasSolo = engIds.some(id => mixerEngine.solos[id])
-    const anySilenced = engIds.some(id => (hasSolo ? !mixerEngine.solos[id] : !!mixerEngine.mutes[id]))
+    // 1216 欢哥令: 判定面收窄=只查真人轨——looper 的 M 是「排除出作品」的正门(鼓机借用者场景),
+    // 不拦发表;looper 的 S 仍拦(真人被静/只剩鼓,由真人判定自然产生,零特判)。
+    // looper 辨识走 publishSession.tracks.is_system 正身数据(MixerTrack 不带 is_system)
+    const looperTrackIds = new Set(publishSession.tracks.filter(t => t.is_system).map(t => String(t.id)))
+    const looperMuted = [...looperTrackIds].some(id => !!mixerEngine.mutes[id])
+    const humanIds = mixerEngine.tracks.filter(mt => !looperTrackIds.has(mt.id)).map(t => t.id)
+    const hasSolo = mixerEngine.tracks.some(t => mixerEngine.solos[t.id])
+    const anySilenced = humanIds.some(id => (hasSolo ? !mixerEngine.solos[id] : !!mixerEngine.mutes[id]))
     if (anySilenced) {
-      dialog.alert(`存在静音/独奏分轨。发表要求所有分轨参与混音（M/S 仅用于试听）。`)
+      dialog.alert(`存在静音/独奏的真人用户分轨，请调整。（仅jamony-looper允许静音)`)
       return
     }
     const range = { a: lc.a, b: lc.b }
@@ -1025,13 +1030,15 @@ function RecordingPanel({
     }
     jlog(`publish: 预检开始 locatorActive=${mixerEngine.locatorActive} locator=(${lc.a.toFixed(2)},${lc.b.toFixed(2)}) range=${range ? `[${range.a.toFixed(2)},${range.b.toFixed(2)}]` : "null(全曲)"}`)
     // 闸3客户端预检（1031 判据升级：严格判据=头50ms豁免+RMS>-40dB，与服务端终审同口径；
-    // looper 豁免；服务端另有权威终审）。全程留痕（1031 立宪：拦/放都上报 energy_audit）。
+    // 1216 欢哥令: 未M的looper与真人同标准受检(在场就得有声);已M的looper=排除出作品,跳过。
+    // 服务端另有权威终审）。全程留痕（1031 立宪：拦/放都上报 energy_audit）。
     const silent: string[] = []
     const precheckRecords: { trackId: number | string; nickname: string; skipped: boolean; reason?: string; rmsDb?: number; peakDb?: number; audible?: boolean }[] = []
     for (const t of publishSession.tracks) {
-      if (t.is_system || t.allow_use !== true) {
-        jlog(`publish: 预检跳过 ${t.nickname}(is_system=${t.is_system} allow_use=${t.allow_use})`)
-        precheckRecords.push({ trackId: t.id, nickname: t.nickname, skipped: true, reason: t.is_system ? "system轨豁免" : "未授权" })
+      const tIsLooperMuted = t.is_system && looperMuted
+      if (tIsLooperMuted || t.allow_use !== true) {
+        jlog(`publish: 预检跳过 ${t.nickname}(${t.is_system ? `looper${tIsLooperMuted ? "已M排除" : ""}` : `allow_use=${t.allow_use}`})`)
+        precheckRecords.push({ trackId: t.id, nickname: t.nickname, skipped: true, reason: tIsLooperMuted ? "looper已M排除" : "未授权" })
         continue
       }
       const buf = buffers.get(String(t.id))
@@ -1062,12 +1069,13 @@ function RecordingPanel({
       dialog.alert(`发布作品区间内存在无效分轨，请调整发表区间。`)
       return
     }
-    // 档4·推子过低(1126 四道闸第三道新增): 授权人类轨有效电平=区间RMS+20log10(轨gain)+20log10(master)<-50dB
-    // looper/未授权/buffer缺失/全静音轨豁免(全静音已被上一档拦);弹窗点名清单=零数值零相对量(1031不外露审查机制铁律)
+    // 档4·推子过低(1126 四道闸第三道新增): 授权轨有效电平=区间RMS+20log10(轨gain)+20log10(master)<-50dB
+    // 1216 欢哥令: 未M的looper与真人同标准(推子最低也会被点名——关掉「听觉静音却挂名」的缝);
+    // 已M的looper排除/未授权/buffer缺失/全静音轨豁免(全静音已被上一档拦);弹窗点名清单=零数值零相对量(1031不外露审查机制铁律)
     const masterDb = 20 * Math.log10(Math.max(mixerEngine.masterVolume ?? 1, 1e-4))
     const quietList: string[] = []
     for (const t of publishSession.tracks) {
-      if (t.is_system || t.allow_use !== true) continue
+      if ((t.is_system && looperMuted) || t.allow_use !== true) continue
       const buf = buffers.get(String(t.id))
       if (!buf) continue
       const rmsDb = computeRangeRmsDb(buf, range.a, range.b)
@@ -1084,10 +1092,12 @@ function RecordingPanel({
     try {
       const specs = mixerEngine.tracks
         .map(mt => ({ key: mt.id, buffer: buffers.get(mt.id), gain: mixerEngine.volumes[mt.id] ?? 1, pan: mixerEngine.pans[mt.id] ?? 0 }))
-        .filter((s): s is { key: string; buffer: AudioBuffer; gain: number; pan: number } => !!s.buffer)
+        // 1216 欢哥令: 已M的looper排除出成品渲染(作品里没有它的声音)
+        .filter((s): s is { key: string; buffer: AudioBuffer; gain: number; pan: number } => !!s.buffer && !(looperTrackIds.has(s.key) && looperMuted))
       const result = await renderMix({ tracks: specs, master: mixerEngine.masterVolume, range, onProgress: m => { console.debug("[renderMix]", m); setRenderStage(m); (window as unknown as { __jamonyLog?: (x: string) => void }).__jamonyLog?.(`publish: ${m}`) } })
       const params = buildMixParams({
-        tracks: publishSession.tracks.filter(t => t.allow_use === true).map(t => {
+        // 1216 欢哥令: 已M的looper不进mix_params——「在参数里=在作品里=服务端受检;不在=排除出作品与署名」
+        tracks: publishSession.tracks.filter(t => t.allow_use === true && !(t.is_system && looperMuted)).map(t => {
           const id = String(t.id)
           const buf = buffers.get(id)
           return {
@@ -1486,7 +1496,9 @@ function RecordingPanel({
 
     {/* 发表卡片（2026 上移至面板层：成品产自发表混音器，注入直开；往返保留已填字段） */}
     {publishSession && (() => {
-      const auth = publishSession.tracks.filter(t => t.allow_use === true)
+      // 1216 欢哥令: 已M的looper排除出发表卡片/署名/参与乐手——发表函数档2同源判定(mutes 走 mixerEngine 当前值)
+      const looperMutedNow = publishSession.tracks.some(t => t.is_system && mixerEngine.mutes[String(t.id)])
+      const auth = publishSession.tracks.filter(t => t.allow_use === true && !(t.is_system && looperMutedNow))
       return (
         <PublishWorkModal
           open={publishModalOpen}
