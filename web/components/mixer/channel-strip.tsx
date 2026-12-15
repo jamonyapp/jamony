@@ -198,6 +198,16 @@ function ChannelStripImpl({
 }: ChannelStripProps) {
   const [editingPan, setEditingPan] = useState(false)
   const [panDraft, setPanDraft] = useState("")
+  // 1216 气泡防裁: absolute 的 jamony-tip 挂在调音台 overflow-x-auto 容器内必被裁(1214 HelpTip 同款病根,
+  // z-index 救不了,overflow 裁剪看 DOM 祖先链)——正解=fixed 定位脱离裁剪域,坐标 JS 量 rect(1126 HoverTip 判例)
+  const [tipPos, setTipPos] = useState<{ x: number; y: number } | null>(null)
+  const nameRef = useRef<HTMLSpanElement>(null)
+  const nameTruncated = !!name && name.length * 6 > 64 // 10px字号≈6px/字符 vs 槽宽64px;截断才配气泡(1105:短内容不挂)
+  const showTip = () => {
+    const r = nameRef.current?.getBoundingClientRect()
+    if (r) setTipPos({ x: r.left + r.width / 2, y: r.bottom + 4 })
+  }
+  const hideTip = () => setTipPos(null)
 
   // M/S 互斥归上层 handler（1016 修：原此处连发两次回调的互斥与上层互斥在 program 闭包快照下打架——
   // 第二次调用以旧 mix 为基底，把第一次刚开的 solo 冲掉=欢哥遇到"要点两下"；录音侧 ref 机制虽无害但双保险冗余）
@@ -289,22 +299,24 @@ function ChannelStripImpl({
         {isMaster ? (
           <span className="w-full text-center text-[10px]" style={{ color: MIXER_COLORS.text }}>Master</span>
         ) : (
-          // 1216 昵称截断才挂秒显气泡(1105统一体系):全名≠显示名才值得悬浮,短名不挂tip(规范:只在需要时渲染)
-          (() => {
-            const display = name
-            const truncated = display.length * 6 > 64 // 10px字号≈6px/字符,槽宽64px(72列-内距)估算;JS量宽不进渲染
-            return (
+          // 1216 昵称截断才挂秒显气泡:fixed 定位防调音台容器裁剪(坐标 JS 量 rect,1126/1214 判例款)
+          <span
+            ref={nameRef}
+            className="w-full"
+            style={{ cursor: "default" }}
+            onMouseEnter={nameTruncated ? showTip : undefined}
+            onMouseLeave={nameTruncated ? hideTip : undefined}
+          >
+            <span className="w-full truncate text-center text-[10px] block" style={{ color: MIXER_COLORS.text }}>{name}</span>
+            {nameTruncated && tipPos && (
               <span
-                className={truncated ? "jamony-tip-host w-full" : "w-full"}
-                style={{ cursor: "default" }}
+                className="pointer-events-none fixed z-[2000] -translate-x-1/2 whitespace-nowrap rounded border bg-black px-1.5 py-0.5 text-xs text-white"
+                style={{ borderColor: "#333", left: tipPos.x, top: tipPos.y }}
               >
-                <span className="w-full truncate text-center text-[10px] block" style={{ color: MIXER_COLORS.text }}>{display}</span>
-                {truncated && (
-                  <span className="jamony-tip left-1/2 top-full mt-1.5 -translate-x-1/2">{display}</span>
-                )}
+                {name}
               </span>
-            )
-          })()
+            )}
+          </span>
         )}
       </div>
     </div>
