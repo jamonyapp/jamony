@@ -192,9 +192,23 @@ export function SettingsPage() {
 
   const handleSave = async () => {
     setSaveError("")
-    // 1202 欢哥令: 昵称1年1改(微信同款)是重操作,直接保存用户容易没注意——
-    // 检测到昵称改动先弹品牌确认,「再想想」中止,「确认」才继续走保存链
+    // 1216 欢哥令: 先排重再弹1年1改确认窗——重名/jamony保留字直接打回并回退输入框,
+    // 排重不通过不该让用户先走一遍「确认重操作」的仪式
     if (nickname.trim() !== (user?.nickname ?? "")) {
+      try {
+        const chk = await fetch(`/api/nickname-check?nickname=${encodeURIComponent(nickname.trim())}`)
+        const cd = await chk.json()
+        if (!cd.ok) {
+          setSaveError(cd.msg || "该昵称已被注册")
+          setNickname(user?.nickname ?? "")
+          return
+        }
+      } catch {
+        setSaveError("网络错误")
+        return
+      }
+      // 1202 欢哥令: 昵称1年1改(微信同款)是重操作,直接保存用户容易没注意——
+      // 排重通过才弹确认,「再想想」中止,「确认」才继续走保存链
       const ok = await dialog.confirm("昵称1年内只可修改1次，确认修改吗？", { title: "修改昵称", cancelText: "再想想" })
       if (!ok) return
     }
@@ -226,6 +240,8 @@ export function SettingsPage() {
       const data = await res.json()
       if (!data.ok) {
         setSaveError(data.msg || "保存失败")
+        // 1216 欢哥令: 昵称被拒(重名/保留字/竞态)输入框回退旧昵称——被拒新名留在框里=误导用户以为已生效
+        if (data.code === "NICKNAME_TAKEN") setNickname(user?.nickname ?? "")
         return
       }
       // 更新本地登录状态

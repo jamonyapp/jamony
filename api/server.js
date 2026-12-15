@@ -2461,6 +2461,30 @@ app.delete('/api/tracks/:id', requireAuth, async (req, res) => {
   }
 })
 
+// ========== 昵称排重(1216 欢哥令: 前端保存前预检——排重不过不弹1年1改确认窗) ==========
+// 路径不带 /users/ 前缀: 避开 GET /api/users/:id 路由吞噬(parseInt('nickname-check')=NaN 恒 403)
+// 只做体验层预检; PATCH 内保留字/查重/23505 三道硬闸不因此撤防
+app.get('/api/nickname-check', requireAuth, async (req, res) => {
+  try {
+    const nickname = String(req.query.nickname || '').trim()
+    if (nickname === '') {
+      return res.status(400).json({ ok: false, taken: true, msg: '请输入昵称' })
+    }
+    // 保留字与重名同口径(与 PATCH 硬闸逐字一致), 提示同文案
+    if (nickname.toLowerCase().includes('jamony')) {
+      return res.status(409).json({ ok: false, taken: true, code: 'NICKNAME_TAKEN', msg: '该昵称已被注册' })
+    }
+    const dup = await pool.query('SELECT id FROM users WHERE nickname = $1 AND id <> $2', [nickname, req.userId])
+    if (dup.rows.length > 0) {
+      return res.status(409).json({ ok: false, taken: true, code: 'NICKNAME_TAKEN', msg: '该昵称已被注册' })
+    }
+    res.json({ ok: true, taken: false })
+  } catch (err) {
+    console.error('Nickname check error:', err)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
+  }
+})
+
 // ========== 更新用户资料 ==========
 app.patch('/api/users/:id', requireAuth, async (req, res) => {
   try {
@@ -2477,11 +2501,17 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
     if (nickname !== undefined) {
       // 品牌保护与注册同规(1018): 改名同样拦截 jamony 保留字(此前仅注册检查, 改名可绕过——1023 补)
       if (String(nickname).toLowerCase().includes('jamony')) {
-        return res.status(409).json({ ok: false, msg: '该昵称已被注册' })
+        return res.status(409).json({ ok: false, code: 'NICKNAME_TAKEN', msg: '该昵称已被注册' })
       }
       // 1104 欢哥定稿: 昵称 16 字(前端已拦, 此处防御直打)
       if (String(nickname).trim().length > 16) {
         return res.status(400).json({ ok: false, msg: '昵称最多 16 字' })
+      }
+      // 1216 欢哥令: 改名查重——此前无此分支, 撞名穿透到 UNIQUE 约束(users_nickname_key)炸 500「服务器错误」
+      // 文案与 jamony 保留字支同款复用(欢哥拍板); 排除自己(提交现名不算撞); 提前 return=UPDATE 不执行, 不消耗年度改名额度
+      const dup = await pool.query('SELECT id FROM users WHERE nickname = $1 AND id <> $2', [String(nickname).trim(), req.userId])
+      if (dup.rows.length > 0) {
+        return res.status(409).json({ ok: false, code: 'NICKNAME_TAKEN', msg: '该昵称已被注册' })
       }
       // 1106欢哥令: 昵称1年1改(微信同款)——实际变更才校验/计时(未变更的保存不受影响);硬闸防直打
       const cur = await pool.query('SELECT nickname, nickname_updated_at FROM users WHERE id = $1', [req.userId])
@@ -2494,7 +2524,7 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
         }
         sets.push(`nickname_updated_at = NOW()`)
       }
-      sets.push(`nickname = $${idx++}`); params.push(nickname)
+      sets.push(`nickname = $${idx++}`); params.push(String(nickname).trim()) // 1216: 落库与查重/冷却同用 trim 口径, 带空格直打无法视觉撞名
     }
     if (bio !== undefined) { sets.push(`bio = $${idx++}`); params.push(bio) }
     // 1105 欢哥定稿: 签名上限 40→30(此前后端无长度校验, 前端maxLength可被直打绕过——顺手补硬闸)
@@ -2550,10 +2580,17 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
 
     sets.push(`updated_at = NOW()`)
     params.push(id)
-    const result = await pool.query(
-      `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, follow_list_private, gender, to_char(birthday, 'YYYY-MM-DD') AS birthday`,
-      params
-    )
+    let result
+    try {
+      result = await pool.query(
+        `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, follow_list_private, gender, to_char(birthday, 'YYYY-MM-DD') AS birthday`,
+        params
+      )
+    } catch (e) {
+      // 1216: 竞态兜底——查重后到落库之间两人抢同名, 后笔撞 UNIQUE(23505) 整笔回滚(额度不动), 不再炸 500; 本端点不改 phone, 23505 只可能来自 nickname
+      if (e.code === '23505') return res.status(409).json({ ok: false, code: 'NICKNAME_TAKEN', msg: '该昵称已被注册' })
+      throw e
+    }
 
     if (result.rows.length === 0) {
       return res.status(404).json({ ok: false, msg: '用户不存在' })
