@@ -54,6 +54,19 @@ export function TrackCard({
   const [feedbackText, setFeedbackText] = useState("")
   const [feedbackSent, setFeedbackSent] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  // 1216 下拉菜单防遮挡: absolute 挂卡片内,DOM 顺序靠后的卡片(含 hover:-translate-y 变
+  // transform 层叠上下文)必然盖住菜单——正解=菜单 fixed 定位脱离卡片,坐标 JS 量按钮 rect
+  // (1126 HoverTip 判例同款,overflow/z-index 都救不了 DOM 顺序)
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const openMenu = (btnEl: HTMLElement) => {
+    const r = btnEl.getBoundingClientRect()
+    setMenuOpen((o) => !o)
+    setFeedbackOpen(false)
+    // 菜单宽 w-44(176px)/feedback w-64(256px),右对齐按钮;下探菜单往下开,贴底翻上
+    const mw = 180
+    const top = Math.min(r.bottom + 6, window.innerHeight - 220)
+    setMenuPos({ top, left: Math.max(8, r.right - mw) })
+  }
 
   const isCurrent = current?.id === track.id
   const isActivePlaying = isCurrent && isPlaying
@@ -61,9 +74,13 @@ export function TrackCard({
   useEffect(() => {
     if (!menuOpen && !feedbackOpen) return
     function onClick(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      // 1216: 菜单已 fixed 出卡片,menuRef 只包按钮——判定面=按钮与菜单本体都不算外点
+      const menuEl = document.getElementById("track-card-menu-popup")
+      if (menuRef.current && !menuRef.current.contains(e.target as Node) &&
+          !(menuEl && menuEl.contains(e.target as Node))) {
         setMenuOpen(false)
         setFeedbackOpen(false)
+        setMenuPos(null)
       }
     }
     document.addEventListener("mousedown", onClick)
@@ -103,6 +120,7 @@ export function TrackCard({
       addToPlaylist(track)
     }
     setMenuOpen(false)
+    setMenuPos(null)
   }
 
   function sendFeedback() {
@@ -120,6 +138,7 @@ export function TrackCard({
       setFeedbackSent(false)
       setFeedbackOpen(false)
       setMenuOpen(false)
+      setMenuPos(null)
       setFeedbackText("")
     }, 1500)
   }
@@ -212,8 +231,7 @@ export function TrackCard({
           aria-label="更多"
           onClick={(e) => {
             e.stopPropagation()
-            setMenuOpen((o) => !o)
-            setFeedbackOpen(false)
+            openMenu(e.currentTarget)
           }}
           className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition-opacity duration-200 hover:bg-black/60 ${
             menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
@@ -222,11 +240,13 @@ export function TrackCard({
           <MoreHorizontal className="h-4 w-4" />
         </button>
 
-        {menuOpen && (
+        {menuOpen && menuPos && (
           <div
-            className={`absolute right-0 top-9 overflow-hidden rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] py-1 shadow-2xl ${
+            id="track-card-menu-popup"
+            className={`fixed z-[2000] overflow-hidden rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] py-1 shadow-2xl ${
               feedbackOpen ? "w-64" : "w-44"
             }`}
+            style={{ top: menuPos.top, left: menuPos.left }}
             onClick={(e) => e.stopPropagation()}
           >
             {!feedbackOpen ? (
@@ -256,7 +276,7 @@ export function TrackCard({
                   <button
                     key={i}
                     type="button"
-                    onClick={() => { item.onClick(); setMenuOpen(false) }}
+                    onClick={() => { item.onClick(); setMenuOpen(false); setMenuPos(null) }}
                     className="block w-full px-3 py-2 text-left text-[13px] transition-colors hover:bg-white/5"
                     style={item.danger ? { color: "#FF5C5C" } : { color: "#FFFFFF" }}
                   >
@@ -284,7 +304,7 @@ export function TrackCard({
                 <div className="flex justify-end gap-2">
                   <button
                     type="button"
-                    onClick={() => { setMenuOpen(false); setFeedbackOpen(false) }}
+                    onClick={() => { setMenuOpen(false); setFeedbackOpen(false); setMenuPos(null) }}
                     className="rounded-md px-3 py-1.5 text-[12px] text-[#9A9A9A] transition-colors hover:text-white"
                   >
                     取消
