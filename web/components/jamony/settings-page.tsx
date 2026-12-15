@@ -199,7 +199,8 @@ export function SettingsPage() {
         const chk = await fetch(`/api/nickname-check?nickname=${encodeURIComponent(nickname.trim())}`)
         const cd = await chk.json()
         if (!cd.ok) {
-          setSaveError(cd.msg || "该昵称已被注册")
+          // 1216 欢哥令: 被拒升级为品牌弹窗(alert态按钮内置「知道了」), 不留按钮下文案
+          await dialog.alert(cd.msg || "该昵称已被注册", { title: "修改昵称" })
           setNickname(user?.nickname ?? "")
           return
         }
@@ -239,9 +240,13 @@ export function SettingsPage() {
       })
       const data = await res.json()
       if (!data.ok) {
-        setSaveError(data.msg || "保存失败")
-        // 1216 欢哥令: 昵称被拒(重名/保留字/竞态)输入框回退旧昵称——被拒新名留在框里=误导用户以为已生效
-        if (data.code === "NICKNAME_TAKEN") setNickname(user?.nickname ?? "")
+        if (data.code === "NICKNAME_TAKEN") {
+          // 1216 欢哥令: 昵称被拒(重名/保留字/竞态)弹窗告知+回退输入框, 不留按钮下文案
+          await dialog.alert(data.msg || "该昵称已被注册", { title: "修改昵称" })
+          setNickname(user?.nickname ?? "")
+        } else {
+          setSaveError(data.msg || "保存失败")
+        }
         return
       }
       // 更新本地登录状态
