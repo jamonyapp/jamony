@@ -4118,29 +4118,66 @@ async function stopRoomRecording(code, id, duration) {
     const mx = await pool.query('SELECT COALESCE(MAX(index),0) AS m FROM recording_sessions WHERE room_id=$1', [id])
     const index = parseInt(mx.rows[0].m) + 1
 
-    // 快照当前合奏者 → 分轨，按顺序匹配 WAV 文件
-    const musicians = await pool.query(
-      `SELECT rm.user_id, rm.nickname, u.instrument_category FROM room_members rm
-       JOIN users u ON u.id = rm.user_id
-       WHERE rm.room_id = $1 AND rm.role = 'musician' ORDER BY rm.joined_at`,
-      [id]
-    )
+    // ⭐1215 分轨归属改判(欢哥令「修到完美」): WAV 文件名尾缀 -u<uid> 直配(jamsoul 1215 批:票面 uid 随音频帧穿层落进文件名)。
+    //   根因: 中文昵称经 jamsoul TranslateChars+toLatin1 碾成下划线,2/3/4字全同形"____",按名/按序配对在中文用户群结构性失效;
+    //   1215 夜实弹: 假号占位+真琴重连刷序 → 真人轨被 zip 给假号。身份从此只认 uid: 重连/半程离场/假号/同形一律免疫。
+    //   兼容: 无 -u 尾缀(旧二进制段)→回退旧「快照乐手位置 zip」并响亮留痕(部署过渡窗/二进制回滚保险)。
+    const uidFromFilename = (filename) => {
+      const m = filename.match(/-u(\d+)(?:_(\d+))?\.wav$/) // 尾缀 -u<uid>(jamsoul 撞号去重 _N 在其后)
+      return m ? parseInt(m[1], 10) : null
+    }
+    const uidUsers = new Map() // uid → users 行(id/nickname/instrument_category);离场者也归得到属(不依赖停录瞬间快照)
+    const uidsIn = [...new Set(wavFiles.filter(w => !w.filename.includes('127_0_0_1')).map(w => uidFromFilename(w.filename)).filter(u => u && u > 0))]
+    if (uidsIn.length) {
+      const uq = await pool.query('SELECT id, nickname, instrument_category FROM users WHERE id = ANY($1::bigint[])', [uidsIn])
+      uq.rows.forEach(r => uidUsers.set(Number(r.id), r))
+    }
+    let legacyMusicians = null // 惰性: 仅存在无尾缀旧轨才查(旧逻辑原样: room_members 快照 JOIN users)
+    const getLegacyMusicians = async () => {
+      if (!legacyMusicians) {
+        legacyMusicians = (await pool.query(
+          `SELECT rm.user_id, rm.nickname, u.instrument_category FROM room_members rm
+           JOIN users u ON u.id = rm.user_id
+           WHERE rm.room_id = $1 AND rm.role = 'musician' ORDER BY rm.joined_at`,
+          [id]
+        )).rows
+      }
+      return legacyMusicians
+    }
     // 重命名 WAV：统一为 {昵称}_record_{段号}.wav
     const padIdx = String(index).padStart(3, '0')
-    // 先算好幽灵数量（循环内会改文件名，必须在循环前算）
-    const ghostCount = wavFiles.filter(w => w.filename.includes('127_0_0_1')).length
+    const usedNames = new Set() // ⭐同名防覆盖: 录音中重连同用户双段,第二条不再静默覆盖第一条(旧版 rename 覆盖=数据丢失雷)
     let humanIdx = 0
     for (const w of wavFiles) {
       const isGhost = w.filename.includes('127_0_0_1')
       let nick = ''
+      w.uid = null
       if (isGhost) {
         nick = 'jamony-looper'
       } else {
-        nick = (musicians.rows[humanIdx]?.nickname || 'unknown').replace(/[\\/\0]/g, '_')
+        const uid = uidFromFilename(w.filename)
+        w.uid = uid
+        const u = (uid && uidUsers.get(uid)) || null
+        if (u) {
+          nick = String(u.nickname).replace(/[\\/\0]/g, '_')
+        } else if (uid === null) {
+          const mus = await getLegacyMusicians()
+          nick = (mus[humanIdx]?.nickname || 'unknown').replace(/[\\/\0]/g, '_')
+          console.warn('[recording] 分轨无 -u 尾缀(旧二进制段?),位置 zip 回退:', w.filename)
+        } else {
+          nick = 'unknown'
+          console.warn('[recording] 分轨 uid=' + uid + ' 无归属用户,按 unknown 改名:', w.filename)
+        }
         humanIdx++
       }
       const ext = path.extname(w.filename)
-      const newName = nick + '_record_' + padIdx + ext
+      let newName = nick + '_record_' + padIdx + ext
+      if (usedNames.has(newName)) {
+        let n = 2
+        while (usedNames.has(`${nick}_record_${padIdx}_${n}${ext}`)) n++
+        newName = `${nick}_record_${padIdx}_${n}${ext}`
+      }
+      usedNames.add(newName)
       const newPath = path.join(recSessDir, newName)
       try { fs.renameSync(w.fullPath, newPath); console.log('  rename:', w.filename, '->', newName) } catch (e) {}
       w.filename = newName
@@ -4195,18 +4232,29 @@ async function stopRoomRecording(code, id, duration) {
     )
     const sessionId = sess.rows[0].id
 
-    // 人轨插行：joined_at 顺序位置配对（配对先于过滤，保对位不漂移），无 WAV / 静默者不插行
-    // （1026 欢哥定案：取消「缺失补空行」——无声者不该出现在授权列表；空行还会让混音器 every(normalized) 永假打不开）
-    let wavIdx = 0
-    for (const m of musicians.rows) {
-      const matched = wavIdx < userWavs.length ? userWavs[wavIdx] : null
-      wavIdx++
-      if (!matched) continue                                    // 无 WAV（未开麦等）→ 无行
-      if (audibleMap.get(matched.fullPath) === false) continue  // 静默 → 无行
-      await pool.query(
-        'INSERT INTO session_tracks (session_id, user_id, nickname, instrument_category, file_path) VALUES ($1, $2, $3, $4, $5)',
-        [sessionId, m.user_id, m.nickname, m.instrument_category || '', matched.fullPath]
-      )
+    // 人轨插行:按 uid 归属(1215 改判)——无 WAV 无行(未连/无声者不占位);同 uid 多轨各自成行(录音中重连双段);
+    // 半程离场者照样归属(uid 在文件名里,与停录瞬间的 room_members 快照彻底解耦);静默轨不拉入(1026 定案不变)。
+    for (let wi = 0; wi < userWavs.length; wi++) {
+      const w = userWavs[wi]
+      if (audibleMap.get(w.fullPath) === false) continue  // 静默 → 无行
+      const u = (w.uid && uidUsers.get(w.uid)) || null
+      if (u) {
+        await pool.query(
+          'INSERT INTO session_tracks (session_id, user_id, nickname, instrument_category, file_path) VALUES ($1, $2, $3, $4, $5)',
+          [sessionId, u.id, u.nickname, u.instrument_category || '', w.fullPath]
+        )
+      } else if (w.uid === null) {
+        // 旧格式回退:与旧版逐字同构的位置 zip(musicians[wi] ↔ userWavs[wi])
+        const mus = await getLegacyMusicians()
+        const m = mus[wi]
+        if (!m) { console.warn('[recording] 旧轨无对应乐手快照行,弃行:', w.filename); continue }
+        await pool.query(
+          'INSERT INTO session_tracks (session_id, user_id, nickname, instrument_category, file_path) VALUES ($1, $2, $3, $4, $5)',
+          [sessionId, m.user_id, m.nickname, m.instrument_category || '', w.fullPath]
+        )
+      } else {
+        console.warn('[recording] 轨 uid=' + w.uid + ' 无归属用户,弃行:', w.filename)
+      }
     }
 
     if (!looperAudible) console.log(`[recording] session#${sessionId} looper分轨静默(-60dB阈值内),不拉入`)
