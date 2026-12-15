@@ -179,8 +179,8 @@ function FaderMeter({
             }} />
             {/* 0dB 参考线 */}
             <div className="pointer-events-none absolute inset-x-0 h-px" style={{ bottom: `${dbToPercent(0)}%`, background: "#666" }} />
-            {/* 推子手柄（1216 欢哥令: 正圆,直径=槽宽24px;原 h-3 w-[14px] 椭圆且小于槽宽） */}
-            <div className="absolute left-1/2 h-6 w-6 rounded-full"
+            {/* 推子手柄（1216 欢哥令: 正圆20px,槽宽24px不动;原 h-3 w-[14px] 椭圆且小于槽宽） */}
+            <div className="absolute left-1/2 h-[22px] w-[22px] rounded-full"
               style={{ bottom: `${faderPercent}%`, transform: "translateX(-50%) translateY(50%)", background: "#e8e8e8", boxShadow: "0 1px 4px rgba(0,0,0,0.7)" }}>
               <div className="absolute left-1/2 top-1/2 h-px w-3 -translate-x-1/2 -translate-y-1/2" style={{ background: accent }} />
             </div>
@@ -213,6 +213,10 @@ function ChannelStripImpl({
   // 第二次调用以旧 mix 为基底，把第一次刚开的 solo 冲掉=欢哥遇到"要点两下"；录音侧 ref 机制虽无害但双保险冗余）
   const toggleMute = () => onMuteToggle?.(id, !muted)
   const toggleSolo = () => onSoloToggle?.(id, !soloed)
+
+  // 1216 推子手柄横线=身份色(欢哥令,原TRACK_COLORS轮转非身份色): 真人=品牌蓝/looper(LOGO)=品牌紫;
+  // MAIN=玫红在调用点传(pan推子同色MIXER_COLORS.pink)——横线从此按身份辨轨
+  const faderAccent = isMaster ? color : (instrument === "LOGO" ? MIXER_COLORS.purple : MIXER_COLORS.blue)
 
   const handleVolume = (gain: number) => onVolumeChange?.(id, gain)
   const handlePan = (v: number) => onPanChange?.(id, v)
@@ -274,7 +278,7 @@ function ChannelStripImpl({
           muted={muted}
           clipped={clipped}
           onResetClip={() => onResetClip?.(id)}
-          accent={color}
+          accent={faderAccent}
           level={level}
         />
       </div>

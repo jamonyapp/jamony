@@ -570,8 +570,8 @@ export function MixerFullscreen({
             <ChannelStrip
               id="master"
               name="Master"
-              instrument={<AudioLines className="h-4 w-4" style={{ color: MIXER_COLORS.purple }} />}
-              color={MIXER_COLORS.purple}
+              instrument={<AudioLines className="h-4 w-4" style={{ color: MIXER_COLORS.pink }} />}
+              color={MIXER_COLORS.pink}
               isMaster
               playing={isPlaying}
               level={masterLevel ?? 0}
