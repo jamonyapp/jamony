@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { useRouter } from "next/navigation"
 import { MoreHorizontal, Pause, Play, Heart, MessageCircle, Share2 } from "lucide-react"
 import { VinylRecord } from "@/components/jamony/vinyl-record"
@@ -53,45 +54,27 @@ export function TrackCard({
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [feedbackText, setFeedbackText] = useState("")
   const [feedbackSent, setFeedbackSent] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-  // 1216 下拉菜单防遮挡: absolute 挂卡片内,DOM 顺序靠后的卡片(含 hover:-translate-y 变
-  // transform 层叠上下文)必然盖住菜单——正解=菜单 fixed 定位脱离卡片,坐标 JS 量按钮 rect
-  // (1126 HoverTip 判例同款,overflow/z-index 都救不了 DOM 顺序)
+  // 1216 portal定版: 菜单坐标(点击瞬间量按钮rect);菜单已portal出卡片,menuRef只包按钮
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null)
-  const openMenu = (btnEl: HTMLElement) => {
-    const r = btnEl.getBoundingClientRect()
-    setMenuOpen((o) => !o)
-    setFeedbackOpen(false)
-    // 菜单宽 w-44(176px)/feedback w-64(256px),右对齐按钮;下探菜单往下开,贴底翻上
-    const mw = 180
-    const top = Math.min(r.bottom + 6, window.innerHeight - 220)
-    setMenuPos({ top, left: Math.max(8, r.right - mw) })
-  }
+  const menuRef = useRef<HTMLDivElement>(null)
 
   const isCurrent = current?.id === track.id
   const isActivePlaying = isCurrent && isPlaying
 
   useEffect(() => {
     if (!menuOpen && !feedbackOpen) return
-    // 1216 四批真凶根治: 每张卡都是独立TrackCard实例,各自挂外点监听——A卡菜单开着时点B卡,
-    // A卡的监听也触发:B的按钮不在A的menuRef路径里=不豁免,A把自己(全局id)的菜单关了;
-    // 同时B又开自己的菜单=「关了又开/位置错乱/移出卡片才见」。
-    // 正解=豁免判定只看本次点击的落点是不是「任意…按钮或任一菜单本体」:
-    //   ①菜单本体: 全局id查DOM,在路径内=豁免  ②任意…按钮: class标记判定,不看本卡ref。
-    function onPointerDown(e: PointerEvent) {
-      const path = e.composedPath() as EventTarget[]
+    function onClick(e: MouseEvent) {
+      // 1216: 菜单portal到body后不在menuRef内——菜单本体(id)加入豁免,按钮(menuRef)照旧
       const menuEl = document.getElementById("track-card-menu-popup")
-      if (menuEl && path.includes(menuEl)) return
-      const hitMenuBtn = path.some((n) => n instanceof HTMLElement && (n as HTMLElement).closest?.('[data-track-menu-btn]'))
-      if (hitMenuBtn) return
-      setTimeout(() => {
-        setMenuOpen(false)
-        setFeedbackOpen(false)
-        setMenuPos(null)
-      }, 0)
+      const inBtn = menuRef.current && menuRef.current.contains(e.target as Node)
+      const inMenu = menuEl && menuEl.contains(e.target as Node)
+      if (inBtn || inMenu) return
+      setMenuOpen(false)
+      setFeedbackOpen(false)
+      setMenuPos(null)
     }
-    document.addEventListener("pointerdown", onPointerDown)
-    return () => document.removeEventListener("pointerdown", onPointerDown)
+    document.addEventListener("mousedown", onClick)
+    return () => document.removeEventListener("mousedown", onClick)
   }, [menuOpen, feedbackOpen])
 
   // 卡片任意位置与中央按钮共用一套逻辑：当前曲 → 暂停/续播，非当前曲 → 播放
@@ -236,10 +219,15 @@ export function TrackCard({
         <button
           type="button"
           aria-label="更多"
-          data-track-menu-btn
           onClick={(e) => {
             e.stopPropagation()
-            openMenu(e.currentTarget)
+            const r = e.currentTarget.getBoundingClientRect()
+            // 1216 portal定版(欢哥正解): 坐标在点击瞬间量取;菜单 createPortal 到 body——
+            // 祖先链的 transform 层叠上下文(hover:-translate-y)/DOM 顺序从此全部管不到它
+            // (1205 UserPopover 三弹层同款判例)。开关行为/样式/外点关闭=原版零改动。
+            setMenuPos({ top: r.bottom + 6, left: Math.max(8, r.right - 176) })
+            setMenuOpen((o) => !o)
+            setFeedbackOpen(false)
           }}
           className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/40 text-white backdrop-blur transition-opacity duration-200 hover:bg-black/60 ${
             menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
@@ -247,8 +235,10 @@ export function TrackCard({
         >
           <MoreHorizontal className="h-4 w-4" />
         </button>
+      </div>
 
-        {menuOpen && menuPos && (
+      {/* 菜单本体(1216): createPortal 挂 body——只动显示层,行为零改动 */}
+      {menuOpen && menuPos && createPortal(
           <div
             id="track-card-menu-popup"
             className={`fixed z-[2000] overflow-hidden rounded-[10px] border border-[#1A1A1A] bg-[#0D0D0D] py-1 shadow-2xl ${
@@ -329,9 +319,9 @@ export function TrackCard({
                 </div>
               </div>
             )}
-          </div>
-        )}
-      </div>
+          </div>,
+        document.body
+      )}
 
       {/* 文案 */}
       <div className={`absolute inset-x-0 bottom-0 z-10 flex flex-col gap-1 ${padClass}`}>
