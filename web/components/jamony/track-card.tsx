@@ -73,16 +73,17 @@ export function TrackCard({
 
   useEffect(() => {
     if (!menuOpen && !feedbackOpen) return
-    // 1216 三批根治: 不再与按钮 onClick(React 合成事件)做相位追逐——React stopPropagation 挡不住
-    // document 原生监听,两套时序在不同机器上交错出「移出卡片才出现/悬到菜单上消失」。
-    // 单闸门: pointerdown 关判定 + setTimeout(0) 让同击的开启先落,豁免走 composedPath()
-    // 当场拿真实传播路径(不依赖菜单 DOM 挂载时序,menuEl 查不到也稳)。
+    // 1216 四批真凶根治: 每张卡都是独立TrackCard实例,各自挂外点监听——A卡菜单开着时点B卡,
+    // A卡的监听也触发:B的按钮不在A的menuRef路径里=不豁免,A把自己(全局id)的菜单关了;
+    // 同时B又开自己的菜单=「关了又开/位置错乱/移出卡片才见」。
+    // 正解=豁免判定只看本次点击的落点是不是「任意…按钮或任一菜单本体」:
+    //   ①菜单本体: 全局id查DOM,在路径内=豁免  ②任意…按钮: class标记判定,不看本卡ref。
     function onPointerDown(e: PointerEvent) {
       const path = e.composedPath() as EventTarget[]
-      const inBtn = menuRef.current && path.includes(menuRef.current)
       const menuEl = document.getElementById("track-card-menu-popup")
-      const inMenu = menuEl && path.includes(menuEl)
-      if (inBtn || inMenu) return
+      if (menuEl && path.includes(menuEl)) return
+      const hitMenuBtn = path.some((n) => n instanceof HTMLElement && (n as HTMLElement).closest?.('[data-track-menu-btn]'))
+      if (hitMenuBtn) return
       setTimeout(() => {
         setMenuOpen(false)
         setFeedbackOpen(false)
@@ -235,7 +236,7 @@ export function TrackCard({
         <button
           type="button"
           aria-label="更多"
-          onPointerDown={(e) => e.stopPropagation()}
+          data-track-menu-btn
           onClick={(e) => {
             e.stopPropagation()
             openMenu(e.currentTarget)
