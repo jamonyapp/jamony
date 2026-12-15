@@ -1496,7 +1496,7 @@ function RecordingPanel({
           roomStyle={roomStyle || ""}
           authors={auth
             .filter(t => !t.is_system && t.allow_attribution !== false)
-            .map(t => ({ id: String(t.id), name: t.nickname, anonymous: false, instrument: t.instrument_category }))}
+            .map(t => ({ id: String(t.id), name: t.nickname, anonymous: false, instrument: t.instrument_category, avatarUrl: t.avatar_url || "" }))}
           anonymousCount={auth.filter(t => !t.is_system && t.allow_attribution === false).length}
           hasDrumTrack={auth.some(t => t.is_system === true)}
           roomId={roomId}

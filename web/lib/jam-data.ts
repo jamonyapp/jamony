@@ -88,6 +88,7 @@ export type Track = {
   use_locked: boolean               // ① 写死
   attribution_locked: boolean
   normalized?: boolean       // ② 写死
+  avatar_url?: string         // 1216 发表弹窗头像根治: 广播层 JOIN users 下发(真人=真头像/looper=系统logo/匿名=空串)
 }
 
 export type RecordingSession = {

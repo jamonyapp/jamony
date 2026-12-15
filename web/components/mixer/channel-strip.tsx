@@ -282,10 +282,30 @@ function ChannelStripImpl({
 
       {/* 轨道名 */}
       <div className="flex w-full flex-col items-center gap-0.5">
-        <span className="leading-none shrink-0">
-          {typeof instrument === "string" ? <InstrumentIcon value={instrument} size={instrument === "LOGO" ? 18 : 22} /> : instrument}
+        {/* 1216 图标行定高22:LOGO(1127曾18)/乐器图(1205起22)双标沿flex链挤压推子4px——真人轨电平表矮一截的病根;行高定死后加图标类型不再漂移 */}
+        <span className="flex h-[22px] shrink-0 items-center justify-center leading-none">
+          {typeof instrument === "string" ? <InstrumentIcon value={instrument} size={22} /> : instrument}
         </span>
-        <span className="w-full truncate text-center text-[10px]" style={{ color: MIXER_COLORS.text }}>{isMaster ? "Master" : name}</span>
+        {isMaster ? (
+          <span className="w-full text-center text-[10px]" style={{ color: MIXER_COLORS.text }}>Master</span>
+        ) : (
+          // 1216 昵称截断才挂秒显气泡(1105统一体系):全名≠显示名才值得悬浮,短名不挂tip(规范:只在需要时渲染)
+          (() => {
+            const display = name
+            const truncated = display.length * 6 > 64 // 10px字号≈6px/字符,槽宽64px(72列-内距)估算;JS量宽不进渲染
+            return (
+              <span
+                className={truncated ? "jamony-tip-host w-full" : "w-full"}
+                style={{ cursor: "default" }}
+              >
+                <span className="w-full truncate text-center text-[10px] block" style={{ color: MIXER_COLORS.text }}>{display}</span>
+                {truncated && (
+                  <span className="jamony-tip left-1/2 top-full mt-1.5 -translate-x-1/2">{display}</span>
+                )}
+              </span>
+            )
+          })()
+        )}
       </div>
     </div>
   )

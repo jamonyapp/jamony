@@ -20,6 +20,7 @@ import {
 import { autoMix, type MixTrackInfo } from "@/lib/auto-mix"
 import { FilterSelect } from "@/components/jamony/filter-select"
 import { InstrumentIcon } from "@/components/jamony/instrument-icon"
+import { Avatar } from "@/components/jamony/avatar"
 import { useRestrictedDialog } from "@/components/jamony/restricted-dialog"
 
 /* ============ 类型 ============ */
@@ -28,6 +29,7 @@ interface Author {
   name: string
   anonymous: boolean
   instrument: string // emoji
+  avatarUrl?: string // 1216 发表弹窗头像根治: 与用户表一致的真头像(session_tracks 广播层 JOIN users 下发)
 }
 
 /** 全量作者记录（含匿名，用于留档） */
@@ -999,13 +1001,14 @@ export default function PublishWorkModal({
                   {nonAnonAuthors.map((a) => (
                     <span
                       key={a.id}
-                      className="rounded-md border px-3 py-1 text-sm"
+                      className="flex items-center gap-1.5 rounded-md border px-3 py-1 text-sm"
                       style={{
                         backgroundColor: "rgba(153,51,255,0.12)",
                         color: "#9933FF",
                         borderColor: "rgba(153,51,255,0.3)",
                       }}
                     >
+                      <Avatar nickname={a.name} avatarUrl={a.avatarUrl} size={20} />
                       {a.name}
                     </span>
                   ))}

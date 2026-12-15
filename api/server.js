@@ -3524,7 +3524,11 @@ async function getRoomSessions(roomId) {
   const sessions = await pool.query('SELECT * FROM recording_sessions WHERE room_id=$1 AND hidden=FALSE ORDER BY index DESC', [roomId])
   const result = []
   for (const s of sessions.rows) {
-    const tr = await pool.query('SELECT * FROM session_tracks WHERE session_id=$1 ORDER BY is_system, created_at', [s.id])
+    // 1216 发表弹窗头像根治: 广播层带 avatar_url(LEFT JOIN users,真人=真头像/looper=系统logo;匿名轨=空串→前端渐变兜底)
+    const tr = await pool.query(
+      `SELECT st.*, COALESCE(REPLACE(u.avatar_url, '/var/jamony/avatars', '/avatars'), '') AS avatar_url
+       FROM session_tracks st LEFT JOIN users u ON u.id = st.user_id
+       WHERE st.session_id=$1 ORDER BY st.is_system, st.created_at`, [s.id])
     result.push(await summarizeSession(s, tr.rows))
   }
   return result
