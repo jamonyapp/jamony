@@ -73,19 +73,24 @@ export function TrackCard({
 
   useEffect(() => {
     if (!menuOpen && !feedbackOpen) return
-    // 1216 二批修: 外点关闭用 mousedown 会与按钮 onClick(开菜单)同击打架——mousedown 清了状态、
-    // 同击的 click 又开菜单=「点了没反应/闪一下又开」错乱。改 click 相位并在冒泡阶段判定:
-    // 按钮与菜单本体(menuRef+popup DOM)都豁免,其余任意 click 全关。
-    function onDocClick(e: MouseEvent) {
+    // 1216 三批根治: 不再与按钮 onClick(React 合成事件)做相位追逐——React stopPropagation 挡不住
+    // document 原生监听,两套时序在不同机器上交错出「移出卡片才出现/悬到菜单上消失」。
+    // 单闸门: pointerdown 关判定 + setTimeout(0) 让同击的开启先落,豁免走 composedPath()
+    // 当场拿真实传播路径(不依赖菜单 DOM 挂载时序,menuEl 查不到也稳)。
+    function onPointerDown(e: PointerEvent) {
+      const path = e.composedPath() as EventTarget[]
+      const inBtn = menuRef.current && path.includes(menuRef.current)
       const menuEl = document.getElementById("track-card-menu-popup")
-      if (menuRef.current && menuRef.current.contains(e.target as Node)) return
-      if (menuEl && menuEl.contains(e.target as Node)) return
-      setMenuOpen(false)
-      setFeedbackOpen(false)
-      setMenuPos(null)
+      const inMenu = menuEl && path.includes(menuEl)
+      if (inBtn || inMenu) return
+      setTimeout(() => {
+        setMenuOpen(false)
+        setFeedbackOpen(false)
+        setMenuPos(null)
+      }, 0)
     }
-    document.addEventListener("click", onDocClick)
-    return () => document.removeEventListener("click", onDocClick)
+    document.addEventListener("pointerdown", onPointerDown)
+    return () => document.removeEventListener("pointerdown", onPointerDown)
   }, [menuOpen, feedbackOpen])
 
   // 卡片任意位置与中央按钮共用一套逻辑：当前曲 → 暂停/续播，非当前曲 → 播放
@@ -230,6 +235,7 @@ export function TrackCard({
         <button
           type="button"
           aria-label="更多"
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation()
             openMenu(e.currentTarget)
