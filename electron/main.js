@@ -117,11 +117,13 @@ function tcpProbeVia(localIp, serverIp) {
   })
 }
 
-// (helper·1222 Win) 分类+metric 表:一次 PowerShell——ifType=IANA 稳定枚举(6=以太网/71=802.11),
+// (helper·1222 Win) 分类+metric 表:一次 PowerShell——InterfaceType=IANA 稳定枚举(6=以太网/71=802.11),
 // 与适配器名/厂商/系统语言无关(绕开「以太网/WLAN」本地化名陷阱);MediaType "802.11" 交叉验证。
+// 1222夜家Win实弹补两刀:①MSFT_NetAdapter 无 ifType 属性,IANA 值在 InterfaceType(错读恒 null→有线全 unknown);
+// ②中文系统管道输出 GBK,必须先设 OutputEncoding=UTF8,否则「以太网」名乱码与 networkInterfaces 匹配不上。
 // 失败=null→全 unknown→回退枚举序(不比现状差)
 async function winNicClasses() {
-  const ps = "Get-NetAdapter | ForEach-Object { $ip = Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue; [PSCustomObject]@{ n = $_.Name; t = $_.ifType; mt = $_.MediaType; m = $ip.InterfaceMetric } } | ConvertTo-Json -Compress"
+  const ps = "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; Get-NetAdapter | ForEach-Object { $ip = Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue; [PSCustomObject]@{ n = $_.Name; t = $_.InterfaceType; mt = $_.MediaType; m = $ip.InterfaceMetric } } | ConvertTo-Json -Compress"
   const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   const out = await new Promise((resolve) => {
     execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 6000 }, (err, stdout) => resolve(err || !stdout ? null : stdout.trim()))
