@@ -49,6 +49,45 @@ function hasScopedDefault(ifName) {
   })
 }
 
+// ===== 1222 网线优先(欢哥产品定稿):物理介质质量是客观的(铜线确定性 vs 无线空口抖动),官网/FAQ 既已
+// 「强烈建议使用网线」,代码就该把音频放网线上——A 场景(系统 WiFi 优先+网线在)盲从系统设置=亲手绑上抖动空口。
+// 识别永不写死 en 编号:按硬件端口类型认(Mac)/ifType 枚举认(Win);候选序=有线在前 WiFi 殿后;
+// 逐候选 scoped 网关筛+真探活,首通即绑,全败=不绑保命(P0 行为)。探活即闸门,天然覆盖全部边界场景
+// (WiFi-only=有线空集顺位绑WiFi / 网线断路=探活失败顺位落WiFi / 网线只插一头=无IP不进候选)——零特判零熵增。
+
+// (helper·1222) macOS 网卡分类表:一次解析 networksetup 服务清单(清单含未连接的服务,与在否无关)
+// → { wifiSet: Set<en*>, orderedEn: [en*按服务序] }。Wi-Fi/AirPort=OS 固定服务名=无线类;
+// 其余 en*(Ethernet/AX88179A USB 网卡/雷雳网卡…)=有线类。解析失败=null→回退枚举序(不比现状差)
+async function macNicClasses() {
+  const out = await new Promise((resolve) => {
+    execFile('/usr/sbin/networksetup', ['-listnetworkserviceorder'], { timeout: 3000 }, (err, stdout) => resolve(err ? null : stdout))
+  })
+  if (!out) return null
+  const wifiSet = new Set()
+  const orderedEn = []
+  const re = /\(Hardware Port:\s*([^,)]+),\s*Device:\s*(en\d+)\)/g
+  let m
+  while ((m = re.exec(out)) !== null) {
+    if (/^(Wi-Fi|AirPort)$/i.test(m[1].trim())) wifiSet.add(m[2])
+    orderedEn.push(m[2])
+  }
+  return orderedEn.length ? { wifiSet, orderedEn } : null
+}
+
+// (helper·1222) 候选序(网线优先):[有线类(服务序)…, WiFi 类(服务序)…, 服务清单外的 en*…殿后]
+// 只收有 IPv4 的 en*(网线只插电脑头一端=无 DHCP 无 IP=根本不进候选)
+function orderedNicCandidates(ifaces, classes) {
+  const hasIp = (n) => (ifaces[n] || []).some(a => a && (a.family === 'IPv4' || a.family === 4) && !a.internal)
+  const enIfs = Object.keys(ifaces).filter(n => /^en\d+$/.test(n) && hasIp(n))
+  if (!classes) return { cands: enIfs, wifiSet: new Set(), wiredStrict: [] }
+  const inEn = (n) => enIfs.includes(n)
+  const wired = classes.orderedEn.filter(n => !classes.wifiSet.has(n) && inEn(n))
+  const wifi = classes.orderedEn.filter(n => classes.wifiSet.has(n) && inEn(n))
+  const known = new Set([...wired, ...wifi])
+  const rest = enIfs.filter(n => !known.has(n))
+  return { cands: [...wired, ...wifi, ...rest], wifiSet: classes.wifiSet, wiredStrict: wired }
+}
+
 // ===== jamony 1121 P1 Win 分支(与 Mac 同哲学:拿不准永远不绑;漏绑=P0 行为,错绑=大病死) =====
 // Win 虚拟适配器名册(Hyper-V/WSL/Clash/TAP/ZeroTier/Tailscale/WireGuard/VMware/蓝牙/虚拟/本地连接*;
 // 中文系统本地化名一并入册;「本地连接*」带星的是虚拟,不带星的物理老名不在册)
@@ -78,11 +117,49 @@ function tcpProbeVia(localIp, serverIp) {
   })
 }
 
+// (helper·1222 Win) 分类+metric 表:一次 PowerShell——ifType=IANA 稳定枚举(6=以太网/71=802.11),
+// 与适配器名/厂商/系统语言无关(绕开「以太网/WLAN」本地化名陷阱);MediaType "802.11" 交叉验证。
+// 失败=null→全 unknown→回退枚举序(不比现状差)
+async function winNicClasses() {
+  const ps = "Get-NetAdapter | ForEach-Object { $ip = Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue; [PSCustomObject]@{ n = $_.Name; t = $_.ifType; mt = $_.MediaType; m = $ip.InterfaceMetric } } | ConvertTo-Json -Compress"
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const out = await new Promise((resolve) => {
+    execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 6000 }, (err, stdout) => resolve(err || !stdout ? null : stdout.trim()))
+  })
+  if (!out) return null
+  try {
+    let j = JSON.parse(out)
+    if (!Array.isArray(j)) j = [j]
+    return j.filter(e => e && e.n)
+  } catch (_) { return null }
+}
+
 async function identifyBindIfWin(serverIp) {
   const ifaces = os.networkInterfaces()
   const ipOf = (name) => (((ifaces[name] || []).find(a => (a.family === 'IPv4' || a.family === 4) && !a.internal) || {}).address)
+  const classes = await winNicClasses()
 
-  // ① UDP connect 探源:OS 当下会从哪块卡出
+  // 分类:71/802.11=无线,6=以太网,其余=unknown(保守,按旧序)
+  const classOf = (name) => {
+    const e = (classes || []).find(c => c.n === name)
+    if (!e) return 'unknown'
+    if (e.t === 71 || /802\.11/i.test(String(e.mt || ''))) return 'wifi'
+    return e.t === 6 ? 'wired' : 'unknown'
+  }
+  const metricOf = (name) => {
+    const e = (classes || []).find(c => c.n === name)
+    return e && Number.isFinite(e.m) ? e.m : 1e9
+  }
+
+  // 候选池(非虚拟+有 IPv4),1222 网线优先序:有线(metric 升序=系统偏好)→WiFi(metric 升序)→unknown(枚举序)
+  const pool = Object.keys(ifaces).filter(n => !WIN_VIRTUAL_IF.test(n) && ipOf(n))
+  const wiredC = pool.filter(n => classOf(n) === 'wired').sort((a, b) => metricOf(a) - metricOf(b))
+  const wifiC = pool.filter(n => classOf(n) === 'wifi').sort((a, b) => metricOf(a) - metricOf(b))
+  const restC = pool.filter(n => classOf(n) === 'unknown')
+  const cand = [...wiredC, ...wifiC, ...restC]
+
+  // ① UDP connect 探源:纯本地路由查询(UDP 的 connect 不发任何包),读 OS 当下为 serverIp 选定的源地址。
+  // TUN 在场=源落虚拟卡;TUN 不在场=源即物理卡(零探测快路的依据)。
   const srcIp = await udpSourceIP(serverIp)
   if (!srcIp) { console.log('[jamony] bind-if(win): 探源失败,不绑(P0 行为)'); return null }
 
@@ -92,16 +169,19 @@ async function identifyBindIfWin(serverIp) {
     if ((addrs || []).some(a => (a.family === 'IPv4' || a.family === 4) && !a.internal && a.address === srcIp)) { srcIf = name; break }
   }
 
-  // ③ 快路:无劫持——源本来就落在物理卡上,直接绑(零探测零延迟,与 Mac 快路同型)
+  // ③ 快路:无劫持——源本来就落在物理卡上,直接绑(零探测,与 Mac 快路同型)。
+  //    1222 例外闸:OS 选路=WiFi 但存在有线候选(A 场景:系统 WiFi 优先+网线在)→不盲从,进探活链选有线
   if (srcIf && !WIN_VIRTUAL_IF.test(srcIf)) {
-    console.log(`[jamony] bind-if(win): ${srcIf}(UDP探源=${srcIp},直接绑)`)
-    return srcIf
+    if (classOf(srcIf) !== 'wifi' || wiredC.length === 0) {
+      console.log(`[jamony] bind-if(win): ${srcIf}(UDP探源=${srcIp},直接绑)`)
+      return srcIf
+    }
+    console.log(`[jamony] bind-if(win): OS 选路=${srcIf}(WiFi)但存在有线候选,网线优先改道探活`)
   }
 
-  // ④ 兜底路:TUN 劫持中(源=虚拟卡)——枚举物理候选逐个 TCP 探活,先通先得
-  const candidates = Object.keys(ifaces).filter(n => !WIN_VIRTUAL_IF.test(n) && ipOf(n))
-  console.log(`[jamony] bind-if(win): 默认源=${srcIf || srcIp}(被劫持?),物理候选=[${candidates.join(', ')}]`)
-  for (const n of candidates) {
+  // ④ 探活链:TUN 劫持中(源=虚拟卡)∥A 场景改道——按网线优先序逐个 TCP 探活,首通即绑
+  console.log(`[jamony] bind-if(win): 候选序(网线优先)=[${cand.join(', ')}]`)
+  for (const n of cand) {
     if (await tcpProbeVia(ipOf(n), serverIp)) {
       console.log(`[jamony] bind-if(win): ${n}(探活通过,绑)`)
       return n
@@ -116,43 +196,37 @@ async function identifyBindIf(serverIp) {
   if (process.platform !== 'darwin') return null // Linux 等:暂不绑,随需再议
   const VIRTUAL_RE = /^(utun|lo\d|awdl|llw|bridge|anpi|ipsec|gif|stf|tap|tun|vlan)/
   const ifaces = os.networkInterfaces()
+  const { cands, wifiSet, wiredStrict } = orderedNicCandidates(ifaces, await macNicClasses())
 
-  // 第一候选:全局默认路由的接口(无 VPN 的常态;macOS 物理网卡恒为 en 系=WiFi/网线/USB网卡)
+  // 默认路由接口(供快路判定)
   const routeOut = await new Promise((resolve) => {
     execFile('/sbin/route', ['-n', 'get', 'default'], { timeout: 3000 }, (err, stdout) => resolve(err ? '' : stdout))
   })
   const m = routeOut.match(/interface:\s*(\S+)/)
   const defaultIf = m ? m[1] : ''
   const defVirtual = !defaultIf || VIRTUAL_RE.test(defaultIf)
-
-  let candidate = null
-  if (!defVirtual) {
-    const ni = ifaces[defaultIf] || []
-    if (ni.some(a => a && (a.family === 'IPv4' || a.family === 4) && !a.internal)) {
-      candidate = defaultIf
-    } else {
-      console.log(`[jamony] bind-if: ${defaultIf} 无 IPv4,不绑`)
-    }
-  } else {
-    // P1.1 兜底:默认路由已被隧道接管(开 VPN 进房)——扫 en* 找"自己有网关"的物理网卡
-    const enIfs = Object.keys(ifaces).filter(n => /^en\d+$/.test(n) &&
-      (ifaces[n] || []).some(a => a && (a.family === 'IPv4' || a.family === 4) && !a.internal))
-    for (const n of enIfs) {
-      if (await hasScopedDefault(n)) { candidate = n; break }
-    }
-    console.log(`[jamony] bind-if: 默认路由=${defaultIf || '无'}(被隧道接管),ifscope 扫描 en 系→候选=${candidate || '无'}`)
-  }
-  if (!candidate) { console.log('[jamony] bind-if: 无物理候选,不绑(P0 行为)'); return null }
-
-  // 预检策略:默认路由=物理且无 utun 在场→显然该绑,零预检零加时;其余(有 VPN/来自兜底)→必检
   const vpnPresent = Object.keys(ifaces).some(n => /^utun/.test(n))
-  if (!vpnPresent && !defVirtual) {
-    console.log(`[jamony] bind-if: ${candidate}(默认路由,无 VPN,直接绑)`)
-    return candidate
+
+  // 快路(零探测,1112 同型):默认路由=物理,且(有线/未分类 ∥ WiFi 但无有线候选=C 场景 WiFi-only)
+  if (!defVirtual && !vpnPresent && cands.includes(defaultIf) &&
+      (!wifiSet.has(defaultIf) || wiredStrict.length === 0)) {
+    console.log(`[jamony] bind-if: ${defaultIf}(默认路由,无 VPN,直接绑)`)
+    return defaultIf
   }
-  const ok = await probeInterface(candidate, serverIp)
-  console.log(`[jamony] bind-if: ${candidate}(需预检:${ok ? '200 通过,绑' : '失败,不绑保命'})`)
-  return ok ? candidate : null
+
+  // 探活链(1222 网线优先序):先 scoped 网关筛(毫秒级,无网关=到不了外网不浪费探活),再真探活,首通即绑。
+  // 覆盖:VPN 开(默认路由被隧道接管)∥A 场景(系统 WiFi 优先但网线在)∥网线断路(探活失败自动顺位落 WiFi)
+  console.log(`[jamony] bind-if: 默认路由=${defaultIf || '无'}${defVirtual ? '(被隧道接管)' : ''},候选序(网线优先)=[${cands.join(', ')}]`)
+  for (const n of cands) {
+    if (!await hasScopedDefault(n)) continue
+    if (await probeInterface(n, serverIp)) {
+      console.log(`[jamony] bind-if: ${n}(探活通过,绑)`)
+      return n
+    }
+    console.log(`[jamony] bind-if: ${n} 探活失败,试下一候选`)
+  }
+  console.log('[jamony] bind-if: 无候选可通,不绑(P0 行为)')
+  return null
 }
 
 // 云端页面地址
