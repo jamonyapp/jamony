@@ -320,7 +320,7 @@ const { createRespawnCore } = require('./respawn-state')
 
 /* ============ 1031 壳自动更新（欢哥裁定架构：版本探测→弹窗→签名URL下载；安装包走 OSS 不碰 EIP 合奏管道）============
  * 流程：启动+每4h → GET /api/version/latest（几百字节）→ 版本比对 → 房间礼仪闸 → 品牌弹窗
- *   → 立即更新：Mac=下载 dmg+打开拖装（半自动·欢哥裁定）/ Win=下载 exe+运行安装器
+ *   → 重启并更新(1223 B1-R)：双端下载后静默安装——Win=NSIS /S 装完自动重启 / Mac=dmg 自替换脚本——全程零「安装包」概念
  *   → 稍后：本次运行静默+下次启动再问（永不加码，不跳过版本——工具诚实用户自主哲学）
  */
 let updateDeferred = false      // 用户点了稍后 → 本次运行内不再弹（承诺①）
@@ -395,7 +395,7 @@ function showUpdateDialog(data) {
   const changelogHtml = items.length > 0
     ? `<div style="color:#888;font-size:11px;margin-bottom:6px">更新内容：</div>` + items.map((i, n) => `<div style="color:#C8C8C8;font-size:12px;line-height:1.7">${n + 1}. ${i}</div>`).join('')
     : '<span style="color:#666;font-size:12px">优化与修复</span>'
-  const sizeMb = dl.size > 1024 * 1024 ? `（约 ${Math.round(dl.size / 1024 / 1024)}MB）` : ''
+  // 1223 B1-R: 副标题只留版本号(尺寸=安装包概念残留,欢哥拍板删)
   updateWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
     <html><head><meta charset="utf-8"><style>
       * { margin:0; padding:0; box-sizing:border-box; }
@@ -412,22 +412,24 @@ function showUpdateDialog(data) {
       .dl-bar { height:4px; background:#1a1a1a; border-radius:2px; overflow:hidden; }
       .dl-fill { height:100%; background:linear-gradient(90deg,#00AAFF,#9933FF); width:0%; transition:width .3s; }
       .dl-text { color:#888; font-size:11px; margin-top:5px; text-align:center; }
+      .dl-hint { color:#666; font-size:10px; margin-top:4px; text-align:center; }
     </style></head><body>
       <h2>jamony <span class="ver">${data.version}</span> 可用</h2>
-      <div class="sub">当前版本 ${app.getVersion()}${sizeMb}</div>
+      <div class="sub">当前版本 ${app.getVersion()}</div>
       <div class="changelog">${changelogHtml}</div>
       <div class="btns">
         <button class="btn btn-later" onclick="require('electron').ipcRenderer.send('update-later')">稍后</button>
-        <button class="btn btn-update" id="btnGo" onclick="require('electron').ipcRenderer.send('update-go')">立即更新</button>
+        <button class="btn btn-update" id="btnGo" onclick="require('electron').ipcRenderer.send('update-go')">重启并更新</button>
       </div>
       <div class="dl-progress" id="dlProg">
         <div class="dl-bar"><div class="dl-fill" id="dlFill"></div></div>
-        <div class="dl-text" id="dlText">准备下载…</div>
+        <div class="dl-text" id="dlText">正在准备更新…</div>
+        <div class="dl-hint">更新完成后将自动重启 jamony</div>
       </div>
     </body></html>
   `)}`)
   updateWindow.once('closed', () => { updateWindow = null })
-  // IPC：稍后 / 立即更新（一次性注册·防重复；jamony-check-update 已移至 startUpdateChecker 顶层）
+  // IPC：稍后 / 重启并更新（一次性注册·防重复；jamony-check-update 已移至 startUpdateChecker 顶层）
   if (ipcMain.listeners('update-later').length === 0) {
     ipcMain.on('update-later', () => { updateDeferred = true; if (updateWindow) updateWindow.close() })
     ipcMain.on('update-go', async () => {
@@ -452,7 +454,7 @@ function showUpdateDialog(data) {
           if (!force && now - lastPaint < 200) return
           lastPaint = now
           const pct = total > 0 ? Math.min(100, Math.floor(received / total * 100)) : 0
-          const text = total > 0 ? `下载中… ${mb(received)}MB / ${mb(total)}MB（${pct}%）` : `下载中… ${mb(received)}MB`
+          const text = total > 0 ? `正在更新… ${pct}%（${mb(received)}MB / ${mb(total)}MB）` : `正在更新… ${mb(received)}MB`
           updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='${pct}%';document.getElementById('dlText').textContent='${text}'`).catch(() => {})
         }
         await new Promise((resolve, reject) => {
@@ -465,18 +467,16 @@ function showUpdateDialog(data) {
           rs.pipe(ws)
         })
         paint(true)  // 收尾满帧（防节流吞最后一格）
+        // 1223 B1-R「重启即更新」: 完成态双端统一;随后各自静默安装(Win=NSIS /S / Mac=自替换脚本),装完自动重启
+        if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='正在完成更新…'`).catch(() => {})
         if (process.platform === 'win32') {
-          if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='下载完成，正在启动安装程序…'`).catch(() => {})
-          await runWindowsUpdate(dlPath); return  // 1129: Win 走新顺序（先退干净再开安装包）
+          await runWindowsUpdate(dlPath); return  // 1129 顺序保留: 先退干净再静默安装
         }
-        if (updateWindow) {
-          updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='下载完成，正在打开安装包…'`)
-        }
-        shell.openPath(dlPath)
-        setTimeout(() => { if (updateWindow) updateWindow.close() }, 1500)
+        await runMacUpdate(dlPath)
       } catch (e) {
         console.error('[jamony] 更新下载失败:', e.message)
-        if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlText').textContent='下载失败：${e.message}'`)
+        // 1223: 失败态=提示+重试(原按钮重新点亮改字;update-go 处理函数每次调用全新闭包,天然可重入)
+        if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlText').textContent='更新失败：${e.message}，请稍后重试';document.getElementById('btnGo').disabled=false;document.getElementById('btnGo').textContent='重试'`).catch(() => {})
       }
     })
   }
@@ -619,7 +619,7 @@ function quitConfirmDialog() {
   })
 }
 
-// 1129 Win 更新新顺序（欢哥裁定）：安装包下载完 → 只在房间里才弹退出确认 → 离房+关 jamsoul → 启动安装包 → 自己退出。
+// 1129 Win 更新顺序（欢哥裁定,1223 B1-R 升级为静默安装）：下载完 → 只在房间里才弹退出确认 → 离房+关 jamsoul → 静默安装(/S)装完自动重启 → 自己退出。
 // 点取消 = 到此为止（安装包不启动；例行检查/手动检查照常再提醒）。安装器启动时 jamony 已退出，不会再弹「jamony 正在运行」
 async function runWindowsUpdate(dlPath) {
   if (updateWindow) updateWindow.close()
@@ -634,15 +634,73 @@ async function runWindowsUpdate(dlPath) {
   respawn.suppress()  // 确认退出绝不复活
   await sendLeaveRequest()
   killJamsoul(true)
-  const err = await shell.openPath(dlPath)
-  if (err) {
-    console.error('[jamony] 安装包打开失败:', err)
-    // 1130 定稿（欢哥）：info 降调 + 双按钮，「打开所在文件夹」直达安装包
-    const res = await dialog.showMessageBox(mainWindow, {
-      type: 'info', buttons: ['打开所在文件夹', '知道了'], defaultId: 0, title: 'jamony',
-      message: '新版安装包已下载，但没能自动打开，需手动安装。', detail: dlPath,
-    }).catch(() => null) // 弹窗本身异常不再追加报错（如窗口已销毁）
-    if (res && res.response === 0) shell.showItemInFolder(dlPath)
+  // 1223 B1-R: 静默安装。perMachine 安装器 manifest 要提权——spawn(CreateProcess) 提不了权,
+  // 走 PowerShell Start-Process(ShellExecute 语义,需要时系统自动弹 UAC,欢哥拍板不预告);
+  // /S=静默安装,--force-run=装完自动拉起新版(builder NSIS 内建旗标,出包真机终验点)
+  try {
+    const ps = `Start-Process -FilePath '${dlPath.replace(/'/g, "''")}' -ArgumentList '/S','--force-run'`
+    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { detached: true, stdio: 'ignore' }).unref()
+  } catch (e) {
+    console.error('[jamony] 安装器启动失败:', e.message)
+    await showManualInstallDialog(dlPath)  // ⑬ 兜底: 退回手动流程(此刻旧版未退出,仍在跑)
+    return
+  }
+  isQuitting = true
+  app.quit()
+}
+
+// 1223 ⑬: 自动安装启动失败的兜底弹窗(双端共用)——旧版未退出照常在跑,可手动装或下次再来
+async function showManualInstallDialog(dlPath) {
+  const res = await dialog.showMessageBox(mainWindow, {
+    type: 'info', buttons: ['打开所在文件夹', '知道了'], defaultId: 0, title: 'jamony',
+    message: '新版已就绪，但自动完成更新失败，请手动安装。', detail: dlPath,
+  }).catch(() => null) // 弹窗本身异常不再追加报错（如窗口已销毁）
+  if (res && res.response === 0) shell.showItemInFolder(dlPath)
+}
+
+// 1223 B1-R Mac「重启即更新」: 顺序镜像 Win(房间闸→离房→杀 jamsoul)→分离自替换脚本→退出。
+// 脚本铁则: 先备好新的、验完才动旧的——任何一步失败旧 .app 原封不动(改名保底+失败回移)。
+async function runMacUpdate(dlPath) {
+  if (updateWindow) updateWindow.close()
+  const isInRoom = mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().includes('/room')
+  if (jamsoulProcess || isInRoom || currentRoom) {
+    revealMainWindow()
+    closeDialogOpen = true
+    let response
+    try { ({ response } = await quitConfirmDialog()) } finally { closeDialogOpen = false }
+    if (response !== 0) { console.log('[jamony] 更新：用户取消退出，安装不进行'); return }
+  }
+  respawn.suppress()  // 确认退出绝不复活
+  await sendLeaveRequest()
+  killJamsoul(true)
+  if (!app.isPackaged) { console.log('[jamony] dev 态不走自替换'); return }
+  const appBundle = path.dirname(path.dirname(path.dirname(process.execPath)))  // …/jamony.app/Contents/MacOS/jamony → .app
+  const scriptPath = path.join(app.getPath('temp'), 'jamony-updater.sh')
+  const script = [
+    '#!/bin/bash',
+    '# jamony 自动更新替换脚本(1223): 退出前由壳分离启动;任何一步失败旧版原地复活',
+    'APP="$1"; DMG="$2"; PID="$3"',
+    'for i in $(seq 1 100); do kill -0 "$PID" 2>/dev/null || break; sleep 0.2; done',  // 等 jamony 退出(≤20s)
+    'sleep 0.5',
+    'MNT=$(hdiutil attach "$DMG" -nobrowse -readonly | grep -o "/Volumes/.*$" | tail -1)',
+    '[ -n "$MNT" ] || exit 1',
+    'SRC="$MNT/jamony.app"',
+    '[ -d "$SRC" ] || { hdiutil detach "$MNT" >/dev/null 2>&1; exit 1; }',
+    'TMP=$(mktemp -d)',
+    'ditto "$SRC" "$TMP/jamony.app" || { hdiutil detach "$MNT" >/dev/null 2>&1; exit 1; }',  // ditto 保签名/权限
+    'hdiutil detach "$MNT" >/dev/null 2>&1',
+    'OLD="$APP.old-$$"',
+    'mv "$APP" "$OLD" || exit 1',  // 旧版先改名保底
+    'if mv "$TMP/jamony.app" "$APP"; then rm -rf "$OLD"; else mv "$OLD" "$APP"; exit 1; fi',  // 就位成功才清旧;失败=原地复活
+    'open "$APP"',  // 自动重启新版
+  ].join('\n')
+  try {
+    fs.writeFileSync(scriptPath, script + '\n')
+    fs.chmodSync(scriptPath, 0o755)
+    spawn(scriptPath, [appBundle, dlPath, String(process.pid)], { detached: true, stdio: 'ignore' }).unref()
+  } catch (e) {
+    console.error('[jamony] Mac 替换脚本启动失败:', e.message)
+    await showManualInstallDialog(dlPath)
     return
   }
   isQuitting = true
