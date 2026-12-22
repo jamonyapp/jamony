@@ -414,8 +414,8 @@ function showUpdateDialog(data) {
       .dl-text { color:#888; font-size:11px; margin-top:5px; text-align:center; }
       .dl-hint { color:#666; font-size:10px; margin-top:4px; text-align:center; }
     </style></head><body>
-      <h2>jamony <span class="ver">${data.version}</span> 可用</h2>
-      <div class="sub">当前版本 ${app.getVersion()}</div>
+      <h2>jamony <span class="ver">v${data.version}</span> 可用</h2>
+      <div class="sub">当前版本 v${app.getVersion()}</div>
       <div class="changelog">${changelogHtml}</div>
       <div class="btns">
         <button class="btn btn-later" onclick="require('electron').ipcRenderer.send('update-later')">稍后</button>
