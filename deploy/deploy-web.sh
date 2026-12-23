@@ -3,11 +3,19 @@
 # 铁律:绝不 rsync --delete(deploy-workflow 判例,曾删 web 源码)
 # 守卫:本地+服务器双侧验 BUILD_ID(1205 deploy 事故判例:TS 挂的坏 build 被无守卫脚本照常切换,清空生产 .next)
 # 换代:产物传 .next.staging → 原子切换 → 验证;失败自动回滚,成功自清回滚位(不留座——1205 欢哥令:换代残留即清)
-# 用法: deploy/deploy-web.sh [仓库相对源码路径...]   # 先跑 deploy/build-web.sh 出产物
+# 双轨(欢哥1224拍板,1225阶段2):默认=staging 轻量机(验收岗);--prod=生产 ECS
+# 用法: deploy/deploy-web.sh [--prod] [仓库相对源码路径...]   # 先跑 deploy/build-web.sh 出产物
 #   例: deploy/deploy-web.sh web/components/jamony/board-page.tsx
+#       deploy/deploy-web.sh --prod web/components/jamony/board-page.tsx
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-SRV=root@123.57.33.130
+TARGET=staging
+[ "$1" = "--prod" ] && { TARGET=prod; shift; }
+if [ "$TARGET" = "prod" ]; then
+  SRV=root@123.57.33.130
+else
+  SRV=root@39.96.30.128
+fi
 STAGE=.next.staging
 
 # 0) 本地守卫
@@ -45,4 +53,4 @@ else
 fi
 curl -s -o /dev/null -w 'home:%{http_code} (302=强登录正常)\n' http://127.0.0.1:3000/
 "
-echo "DEPLOY DONE"
+echo "DEPLOY DONE($TARGET)"
