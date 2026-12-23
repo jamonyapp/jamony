@@ -424,7 +424,7 @@ function showUpdateDialog(data) {
       <div class="dl-progress" id="dlProg">
         <div class="dl-bar"><div class="dl-fill" id="dlFill"></div></div>
         <div class="dl-text" id="dlText">正在准备更新…</div>
-        <div class="dl-hint">${process.platform === 'win32' ? '更新完成后将自动打开安装器' : '更新完成后将自动重启 jamony'}</div>
+        <div class="dl-hint">${process.platform === 'win32' ? '下载完成后将自动打开 jamony 安装器' : '下载完成后将自动重启 jamony 完成更新'}</div>
       </div>
     </body></html>
   `)}`)
@@ -454,7 +454,7 @@ function showUpdateDialog(data) {
           if (!force && now - lastPaint < 200) return
           lastPaint = now
           const pct = total > 0 ? Math.min(100, Math.floor(received / total * 100)) : 0
-          const text = total > 0 ? `正在更新… ${pct}%（${mb(received)}MB / ${mb(total)}MB）` : `正在更新… ${mb(received)}MB`
+          const text = total > 0 ? `正在下载… ${pct}%（${mb(received)}MB / ${mb(total)}MB）` : `正在下载… ${mb(received)}MB`
           updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='${pct}%';document.getElementById('dlText').textContent='${text}'`).catch(() => {})
         }
         await new Promise((resolve, reject) => {
