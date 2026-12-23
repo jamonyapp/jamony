@@ -634,19 +634,26 @@ async function runWindowsUpdate(dlPath) {
   respawn.suppress()  // 确认退出绝不复活
   await sendLeaveRequest()
   killJamsoul(true)
-  // 1223 B1-R: 静默安装。perMachine 安装器 manifest 要提权——spawn(CreateProcess) 提不了权,
-  // 走 PowerShell Start-Process(ShellExecute 语义,需要时系统自动弹 UAC,欢哥拍板不预告);
-  // /S=静默安装,--force-run=装完自动拉起新版(builder NSIS 内建旗标,出包真机终验点)
+  // 1224 锚定发射(jamony 当锚活到「安装器诞生」):PS Start-Process -PassThru 返回=安装器已由系统侧
+  // 创建(requireAdmin 提权后由系统创建,不在壳的 Job Object 里)→壳这才退;UAC 等待期有锚不怕等。
+  // ⭐根因(1223 实弹):fire-and-forget 的 detached 子进程在 app.quit() 毫秒级被 Chromium Job Object
+  // 连坐杀(=1129 jamsoul 随壳死同机制),powershell 未及提交 Start-Process→无 UAC/无安装/无重启。
+  // UAC 点否或被拦截=exit 1→⑬兜底窗(壳不退,旧版无损);装完由 --force-run 自动拉起新版。
   try {
-    const ps = `Start-Process -FilePath '${dlPath.replace(/'/g, "''")}' -ArgumentList '/S','--force-run'`
-    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { detached: true, stdio: 'ignore' }).unref()
+    const ps = `$ErrorActionPreference='Stop'; try { $p = Start-Process -FilePath '${dlPath.replace(/'/g, "''")}' -ArgumentList '/S','--force-run' -PassThru; if ($p) { exit 0 } else { exit 1 } } catch { exit 1 }`
+    const child = spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { stdio: 'ignore', windowsHide: true })
+    child.on('exit', (code) => {
+      if (code === 0) { isQuitting = true; app.quit() }  // 安装器已出生,壳功成身退
+      else {
+        console.error('[jamony] 安装器未启动(exit ' + code + '):UAC 拒绝或被拦截')
+        showManualInstallDialog(dlPath).catch(() => {})  // ⑬ 兜底:壳不退,旧版无损
+      }
+    })
   } catch (e) {
     console.error('[jamony] 安装器启动失败:', e.message)
-    await showManualInstallDialog(dlPath)  // ⑬ 兜底: 退回手动流程(此刻旧版未退出,仍在跑)
+    await showManualInstallDialog(dlPath)
     return
   }
-  isQuitting = true
-  app.quit()
 }
 
 // 1223 ⑬: 自动安装启动失败的兜底弹窗(双端共用)——旧版未退出照常在跑,可手动装或下次再来
