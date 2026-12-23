@@ -323,7 +323,7 @@ export function SettingsPage() {
           <div className="grid grid-cols-3 gap-4">
             <div>
               <FieldLabel hint={
-                nickLocked ? `${nickLockedDays}天后可修改` : nickRoomLocked ? "退出房间后可修改昵称" : "昵称1年内允许修改1次。"
+                nickLocked ? `${nickLockedDays}天后可修改` : nickRoomLocked ? "退出房间后可修改" : "昵称1年内允许修改1次。"
               }>昵称</FieldLabel>
               <input type="text" className={`${inputClass} ${nickDisabled ? "cursor-no-drop opacity-50" : ""}`} maxLength={16} disabled={nickDisabled} style={{ background: "#141414", borderColor: "#2A2A2A" }} value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="给自己取个名字" />
             </div>
