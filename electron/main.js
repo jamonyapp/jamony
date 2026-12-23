@@ -419,7 +419,7 @@ function showUpdateDialog(data) {
       <div class="changelog">${changelogHtml}</div>
       <div class="btns">
         <button class="btn btn-later" onclick="require('electron').ipcRenderer.send('update-later')">稍后</button>
-        <button class="btn btn-update" id="btnGo" onclick="require('electron').ipcRenderer.send('update-go')">重启并更新</button>
+        <button class="btn btn-update" id="btnGo" onclick="require('electron').ipcRenderer.send('update-go')">更新并重启</button>
       </div>
       <div class="dl-progress" id="dlProg">
         <div class="dl-bar"><div class="dl-fill" id="dlFill"></div></div>
