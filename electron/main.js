@@ -320,7 +320,8 @@ const { createRespawnCore } = require('./respawn-state')
 
 /* ============ 1031 壳自动更新（欢哥裁定架构：版本探测→弹窗→签名URL下载；安装包走 OSS 不碰 EIP 合奏管道）============
  * 流程：启动+每4h → GET /api/version/latest（几百字节）→ 版本比对 → 房间礼仪闸 → 品牌弹窗
- *   → 重启并更新(1223 B1-R)：双端下载后静默安装——Win=NSIS /S 装完自动重启 / Mac=dmg 自替换脚本——全程零「安装包」概念
+ *   → 立即更新(1224 终稿)：Mac=自替换脚本装完自动重启;Win=弹安装器用户点「安装」手动装(可见性即信任,
+ *     静默链 1223 试验后 1224 回退——静默等待期用户以为程序死了);「下载」阶段双端同构,文案按阶段如实称名
  *   → 稍后：本次运行静默+下次启动再问（永不加码，不跳过版本——工具诚实用户自主哲学）
  */
 let updateDeferred = false      // 用户点了稍后 → 本次运行内不再弹（承诺①）
@@ -467,10 +468,10 @@ function showUpdateDialog(data) {
           rs.pipe(ws)
         })
         paint(true)  // 收尾满帧（防节流吞最后一格）
-        // 1223 B1-R「重启即更新」: 完成态双端统一;随后各自静默安装(Win=NSIS /S / Mac=自替换脚本),装完自动重启
+        // 下载完成态双端统一;随后按平台分流:Mac=自替换脚本 / Win=弹安装器手动装(1224 终稿)
         if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='正在完成更新…'`).catch(() => {})
         if (process.platform === 'win32') {
-          await runWindowsUpdate(dlPath); return  // 1129 顺序保留: 先退干净再静默安装
+          await runWindowsUpdate(dlPath); return  // 1129 顺序保留: 先退干净再开安装器
         }
         await runMacUpdate(dlPath)
       } catch (e) {
@@ -619,7 +620,7 @@ function quitConfirmDialog() {
   })
 }
 
-// 1129 Win 更新顺序（欢哥裁定,1223 B1-R 升级为静默安装）：下载完 → 只在房间里才弹退出确认 → 离房+关 jamsoul → 静默安装(/S)装完自动重启 → 自己退出。
+// 1129 Win 更新顺序（欢哥裁定;1224 终稿=手动安装链）：下载完 → 只在房间里才弹退出确认 → 离房+关 jamsoul → 弹安装器(用户点「安装」,全程可见) → 自己退出。
 // 点取消 = 到此为止（安装包不启动；例行检查/手动检查照常再提醒）。安装器启动时 jamony 已退出，不会再弹「jamony 正在运行」
 async function runWindowsUpdate(dlPath) {
   if (updateWindow) updateWindow.close()
