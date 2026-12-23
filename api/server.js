@@ -2503,6 +2503,16 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
       if (String(nickname).toLowerCase().includes('jamony')) {
         return res.status(409).json({ ok: false, code: 'NICKNAME_TAKEN', msg: '该昵称已被注册' })
       }
+      // 1224 欢哥令: 房中改名硬闸(补 API 直打漏洞)——票面绑昵称(room_members 铸票拷贝),房中改名=票面旧×
+      // clientname 新→jamsoul name-mismatch 铁闸踢出+换防旧票三连败锁死房外(1120 案)。前端已掐引信(在房禁编),
+      // 此处堵直打:在房中 PATCH nickname 实际变更=409。提交现名(未变更)不拦,与年冷却同口径。
+      const curNick = await pool.query('SELECT nickname FROM users WHERE id = $1', [req.userId])
+      if (curNick.rows[0] && String(nickname).trim() !== curNick.rows[0].nickname) {
+        const inRoom = await pool.query('SELECT 1 FROM room_members WHERE user_id = $1 LIMIT 1', [req.userId])
+        if (inRoom.rows.length > 0) {
+          return res.status(409).json({ ok: false, msg: '房间内无法修改昵称，请退出房间后再修改。' })
+        }
+      }
       // 1104 欢哥定稿: 昵称 16 字(前端已拦, 此处防御直打)
       if (String(nickname).trim().length > 16) {
         return res.status(400).json({ ok: false, msg: '昵称最多 16 字' })
