@@ -4,9 +4,8 @@
 # 守卫:本地+服务器双侧验 BUILD_ID(1205 deploy 事故判例:TS 挂的坏 build 被无守卫脚本照常切换,清空生产 .next)
 # 换代:产物传 .next.staging → 原子切换 → 验证;失败自动回滚,成功自清回滚位(不留座——1205 欢哥令:换代残留即清)
 # 双轨(欢哥1224拍板,1225阶段2):默认=staging 轻量机(验收岗);--prod=生产 ECS
-# 用法: deploy/deploy-web.sh [--prod] [仓库相对源码路径...]   # 先跑 deploy/build-web.sh 出产物
-#   例: deploy/deploy-web.sh web/components/jamony/board-page.tsx
-#       deploy/deploy-web.sh --prod web/components/jamony/board-page.tsx
+# 纯产物轨(1225演习判例):双端生产形态=纯 .next 七件套无源码树,源码参数轨双端皆废已删
+# 用法: deploy/deploy-web.sh [--prod]   # 先跑 deploy/build-web.sh 出产物
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 TARGET=staging
@@ -21,17 +20,11 @@ STAGE=.next.staging
 # 0) 本地守卫
 [ -f "$REPO/web/.next/BUILD_ID" ] || { echo "FATAL: 本地 BUILD_ID 缺失,先跑 deploy/build-web.sh"; exit 9; }
 
-# 1) 源码同步(参数=仓库相对路径,自动剥 web/ 前缀落服务器真身)
-for f in "$@"; do
-  [ -f "$REPO/$f" ] || { echo "FATAL: 源码件不存在 $f"; exit 9; }
-  rsync -a "$REPO/$f" "$SRV:/root/jamony/web/${f#web/}"
-done
-
-# 2) 产物传换代目录(全新目录,不碰现役)
+# 1) 产物传换代目录(全新目录,不碰现役)
 ssh "$SRV" "cd /root/jamony/web && rm -rf $STAGE && mkdir -p $STAGE"
 rsync -a "$REPO/web/.next/" "$SRV:/root/jamony/web/$STAGE/"
 
-# 3) 服务器守卫+原子切换+验证+自清/自动回滚
+# 2) 服务器守卫+原子切换+验证+自清/自动回滚
 ssh "$SRV" "
 set -e
 cd /root/jamony/web
