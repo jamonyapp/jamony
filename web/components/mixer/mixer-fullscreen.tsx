@@ -56,6 +56,7 @@ export function MixerFullscreen({
   onAbandonPublish,
   onClearMS,
   countdownSec,
+  publishExpired,
   titleLabel = "试听混音",
   footerHint = "你可以在这里试听本次录音，在下方调音台区域进行分轨调整。调整只作用于试听，不影响混音发表。",
 }: MixerFullscreenProps) {
@@ -218,6 +219,15 @@ export function MixerFullscreen({
                 请在 <span style={{ color: MIXER_COLORS.pink }}>{Math.floor(countdownSec / 60)}m:{String(Math.floor(countdownSec % 60)).padStart(2, "0")}s</span> 内完成发表，超时将释放发表权。
               </span>
             )}
+            {/* 1228 欢哥定稿: 超时提醒——倒计时归零/锁释放后,原地显示(停留混音器到超时与从发表卡返回,两路都覆盖) */}
+            {publishExpired && !(typeof countdownSec === "number" && countdownSec > 0) && (
+              <span
+                className="ml-1 shrink-0 text-xs"
+                style={{ color: MIXER_COLORS.pink }}
+              >
+                已超时，发表权已释放，他人可接手
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {/* 复位所有调参值（1031 五轮欢哥：迁右侧按钮组首位，放弃发表左边） */}
@@ -233,12 +243,15 @@ export function MixerFullscreen({
                 复位所有调参值
               </button>
             )}
-            {/* 放弃发表（1031 五轮欢哥：迁标题栏最小化钮左边；红色=退出性操作语言） */}
+            {/* 放弃发表（1031 五轮欢哥：迁标题栏最小化钮左边；红色=退出性操作语言）
+                1228 欢哥令: 已发表态同款灰置——发表毕锁随作终结,「放弃」成幽灵操作(点了还弹
+                「释放当前发表权限」语义污染),与「已发表」按钮同进退 */}
             {publishButton && onAbandonPublish && !publishButton.busy && (
               <button
                 type="button"
                 onClick={onAbandonPublish}
-                className="shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10"
+                disabled={publishButton.disabled && publishButton.label === "已发表"}
+                className="shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/10 disabled:cursor-no-drop disabled:opacity-40"
                 style={{ color: MIXER_COLORS.red, border: "1px solid rgba(255,51,102,0.5)" }}
               >
                 放弃发表

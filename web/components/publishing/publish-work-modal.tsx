@@ -184,6 +184,9 @@ export default function PublishWorkModal({
 
   /* 5 分钟超时自动释放锁 */
   const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // 1228 修: 最新 deadline 的 ref 镜像——旧 timer 到点时若 deadline 已被重抢刷新(新窗),不切 lockLost
+  const deadlineMsRef = useRef<number | null>(null)
+  useEffect(() => { deadlineMsRef.current = deadlineMs ?? null }, [deadlineMs])
 
   const clearLockTimer = useCallback(() => {
     if (lockTimerRef.current) { clearTimeout(lockTimerRef.current); lockTimerRef.current = null }
@@ -194,6 +197,9 @@ export default function PublishWorkModal({
     // 1026: 锁窗=claimed_at+15min 单一 deadline（发表混音器与发表卡共用）；缺省回退旧5分钟
     const ms = deadlineMs ? Math.max(1000, deadlineMs - Date.now()) : 5 * 60 * 1000
     lockTimerRef.current = setTimeout(() => {
+      // 1228 修: 到点先核对再切态——若锁已重新回到我手上(静默重抢场景),只清 timer 不切 lockLost,
+      // 防「重抢成功但开卡仍是超时态+无倒计时」的残留(欢哥实弹发现)
+      if (deadlineMsRef.current && Date.now() < deadlineMsRef.current - 1000) return
       if (roomId && sessionId !== undefined && currentUserId) {
         // 释放锁
         fetch(`/api/rooms/${roomId}/sessions/${sessionId}/release-claim`, {
@@ -384,10 +390,21 @@ export default function PublishWorkModal({
 
   /* 初始化：打开时重置 + 启动混音（1026 注入模式：成品已在混音器渲染，直达表单） */
   const fieldsInitRef = useRef(false)
+  /* 1228 修·自愈保险: 开卡瞬间若 state=lockLost 残留但「锁主确实是我 + 新锁窗仍活着」(静默重抢场景),
+     归位正常态(倒计时随之回来)——timer 残留态在重抢后不允许再糊在卡上;
+     ⚠️必带时间维度: 只看 livePublisherUserId 会误伤真超时(放锁广播延迟窗内锁主仍显我),红字被吞 */
   useEffect(() => {
     if (!open) return
-    // ⚠️ 防父组件因 socket 更新重渲染导致成功/发表中状态被重置
-    if (mixDone && (state === "success" || state === "publishing")) return
+    if (state === "lockLost" && livePublisherUserId === currentUserId
+        && typeof deadlineMs === "number" && deadlineMs > Date.now() + 1000) {
+      setState(forceLockLost ? "lockLost" : "mixing")
+    }
+  }, [open, state, livePublisherUserId, currentUserId, forceLockLost, deadlineMs])
+  useEffect(() => {
+    if (!open) return
+    // ⚠️ 防父组件因 socket 更新重渲染导致成功/发表中/失败/锁失状态被重置
+    // 1228 判例: failure(403红字)/lockLost 必须常驻——socket 推送重渲染曾把红字 2 秒顶回 mixing 态吞掉
+    if (mixDone && (state === "success" || state === "publishing" || state === "failure" || state === "lockLost")) return
     // 1026 往返保留：已初始化过则字段不清零，只重注入新成品（回混音器调参后重新渲染过）
     if (keepFieldsOnReopen && fieldsInitRef.current) {
       if (injectedMix) {
@@ -637,7 +654,11 @@ export default function PublishWorkModal({
               }
             } catch { /* 非 JSON 走通用 */ }
           }
-          throw new Error(`发表失败: ${res.status} ${errBody}`)
+          // 1228 欢哥定稿: 用户只看业务文案——JSON msg 原样示人,状态码/JSON壳只进 console(技术残渣不上脸)
+          // 1228 补: failure 态 UI 自带「发表失败：」前缀,msg 只传正文防重复
+          let userMsg = `HTTP ${res.status}`
+          try { const d = JSON.parse(errBody); if (d && d.msg) userMsg = d.msg } catch { /* 非 JSON 走原样 */ }
+          throw new Error(userMsg)
         }
 
         setState("success")
@@ -762,7 +783,17 @@ export default function PublishWorkModal({
           className="flex items-center justify-between border-b px-5 py-3"
           style={{ borderColor: "#1A1A1A" }}
         >
-          <h2 className="text-base font-semibold text-white">发表作品</h2>
+          {/* 1228 欢哥令: 标题+倒计时同组(排法=混音器标题栏同款:flex items-center gap-3),不被 justify-between 推散 */}
+          <div className="flex items-center gap-3">
+            <h2 className="text-base font-semibold text-white">发表作品</h2>
+            {/* 1228 欢哥定稿: 发表卡标题栏常驻整体发表倒计时(与混音器同数据源同文案)——
+                发表窗是全程倒计时,不因弹卡而消失;超时后随 lockLost 态收尾 */}
+            {state !== "success" && state !== "lockLost" && state !== "failure" && typeof deadlineMs === "number" && deadlineMs > Date.now() && (
+              <span className="shrink-0 font-mono text-xs tabular-nums text-white">
+                请在 <span style={{ color: "#FF33AA" }}>{Math.floor((deadlineMs - Date.now()) / 60000)}m:{String(Math.floor(((deadlineMs - Date.now()) % 60000) / 1000)).padStart(2, "0")}s</span> 内完成发表，超时将释放发表权。
+              </span>
+            )}
+          </div>
           <button
             onClick={onClose}
             className="absolute right-4 top-4 rounded-lg p-1.5 text-white transition-all duration-200 hover:bg-white/10 active:scale-[0.97]"
@@ -1477,20 +1508,14 @@ function Footer({
           <AlertTriangle className="h-4 w-4" />
           发表失败：{publishErrorMessage || "网络编码上传中断"}
         </div>
+        {/* 1228 欢哥定稿: 发表失败只剩「返回混音器」一条出路——锁可能已易主,重试只会再吃403,返回修改无意义 */}
         <div className="flex gap-3">
           <button
-            onClick={onBack}
+            onClick={onClose}
             className="rounded-lg border px-5 py-1.5 text-sm transition-all duration-200 hover:text-white active:scale-[0.97]"
             style={{ borderColor: "#2A2A2A", color: "#8A8A8A" }}
           >
-            返回修改
-          </button>
-          <button
-            onClick={onRetry}
-            className="rounded-[10px] px-5 py-2 text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-[0.97]"
-            style={{ background: "linear-gradient(90deg,#9933FF,#FF33AA)" }}
-          >
-            重试
+            返回混音器
           </button>
         </div>
       </div>

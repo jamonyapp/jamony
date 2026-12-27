@@ -917,6 +917,8 @@ function RecordingPanel({
   }, [sessions, mixerSessionId])
 
   /* ───── 1026 发表流（方案一双混音器：抢锁→发表混音器调参→渲染→发表卡）───── */
+  // 1228 超时提醒锚: 本段曾被我抢过锁(ref 只在持锁时记 id,防「从未抢锁的段」误报超时)
+  const claimedOnceRef = useRef<number | null>(null)
   const publishSession = mixerSessionId !== null && mixerMode === "publish"
     ? (sessions.find(s => s.id === mixerSessionId) ?? null)
     : null
@@ -983,11 +985,16 @@ function RecordingPanel({
     return { label: "发表作品", disabled: false, tone: "green" as const }
   })()
 
-  // 发表倒计时（与发表卡共用 deadline=claimed_at+15min；发表成功后隐藏）
+  // 发表倒计时（与发表卡共用 deadline=claimed_at+锁窗；发表成功后隐藏）
   const publishDeadlineMs = publishSession && publishSession.claimed_at && publishSession.publisher_user_id === currentUserId && publishSession.status !== "published"
     ? new Date(publishSession.claimed_at).getTime() + 15 * 60 * 1000
     : null
+  // 1228 欢哥定稿: 超时提醒——本段抢过锁但锁已不在(超时释放/懒清),混音器标题栏原倒计位显示超时文案
+  const publishExpired = !!publishSession && publishSession.status !== "published"
+    && claimedOnceRef.current === publishSession.id
+    && !(publishSession.claimed_at && publishSession.publisher_user_id === currentUserId)
   const countdownSec = publishDeadlineMs ? Math.max(0, Math.ceil((publishDeadlineMs - now) / 1000)) : undefined
+  if (publishDeadlineMs !== null) claimedOnceRef.current = publishSession ? publishSession.id : claimedOnceRef.current
 
   // 「发表作品」点击：四道闸第三道 blocked 诊断弹窗(1126 欢哥定稿文案) → 闸3客户端预检 → renderMix
   const runPublish = async () => {
@@ -1425,6 +1432,7 @@ function RecordingPanel({
               })
             }}
             countdownSec={countdownSec}
+            publishExpired={publishExpired}
           />
         )}
         {mixerMinimized && mixerDeletedIdx === null && (
@@ -1468,10 +1476,10 @@ function RecordingPanel({
       </>)
     })()}
 
-    {/* 手慢一步弹窗（发表竞态败者） */}
+    {/* 手慢一步弹窗（发表竞态败者）——1228 修:z 80→320(1031 同族病:曾被混音器 z-300 压在背后,开了但用户看不见) */}
     {claimTaken && (
       <div
-        className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+        className="fixed inset-0 z-[320] flex items-center justify-center p-4"
         style={{ background: "rgba(0,0,0,0.7)", backdropFilter: "blur(4px)" }}
         onClick={() => setClaimTaken(null)}
       >
@@ -1640,9 +1648,13 @@ function SessionCard({
               </button>
             )
             if (isOthers || claiming) return (
-              <button disabled className={`flex items-center justify-center cursor-no-drop rounded-md bg-brand-blue/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-40 ${claiming ? "animate-pulse" : ""}`}>
-                {claiming ? "占位中" : "发表中"}
-              </button>
+              <HoverTip label={claiming
+                ? "正在获取发表权…"
+                : `${session.publisher_nickname || "其他乐手"}正在发表该段落`}>
+                <button disabled className={`flex items-center justify-center cursor-no-drop rounded-md bg-brand-blue/40 px-2.5 py-1 text-[11px] font-bold text-white opacity-40 ${claiming ? "animate-pulse" : ""}`}>
+                  {claiming ? "占位中" : "发表中"}
+                </button>
+              </HoverTip>
             )
             // G 态(1205 欢哥定版):本段无我的非系统轨(能量检测未过/没录)——身份权重高于时长,先判人再判段;
             // UI=F 态同款(bg-secondary+border/字white/50),仅悬停文案不同;点击不再发 claim(原假蓝钮点完才吃403)

@@ -81,6 +81,8 @@ export interface MixerFullscreenProps {
   onClearMS?: () => void
   /** 发表倒计时剩余秒（undefined=不渲染；发表成功后不再传即隐藏） */
   countdownSec?: number
+  /** 1228 超时提醒: 本段抢过锁但已释放(超时/懒清) → 标题栏原倒计位显示超时文案 */
+  publishExpired?: boolean
 }
 
 export interface MixerMiniProps {
