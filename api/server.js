@@ -2559,7 +2559,7 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
       if (!['male', 'female', 'secret', ''].includes(gender)) {
         return res.status(400).json({ ok: false, msg: '性别参数无效' })
       }
-      sets.push(`gender = $${idx++}`); params.push(gender || null)
+      sets.push(`gender = $${idx++}`); params.push(gender || '') // 1228: 空串=未设置落''(列NOT NULL DEFAULT '');原||null把''偷换成NULL撞23502,未设性别用户改任何资料必炸500(kemodo案,欢哥令:设置各字段彼此解耦)。birthday/city列可空,||null无害不动
     }
     if (birthday !== undefined) {
       const b = String(birthday || '').trim()
