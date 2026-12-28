@@ -28,6 +28,7 @@ type UserProfile = {
   bio: string
   signature: string
   city: string
+  birthday?: string | null // 1229 生日公开开关: 服务端开+已填才下发(未填/关=NULL 绝不下发)
   primary_instrument: string
   instrument_category?: string // 1211 乐器图标键(恒枚举,字典必中;primary可为自定义文本)
   styles: string[]
@@ -284,9 +285,10 @@ export function ProfilePage({ nickname }: { nickname: string }) {
                   {profile.signature && <p className="mt-1 text-[14px] text-[#B0B0B0]">{profile.signature}</p>}
                   {/* 1211 乐器自有图上主页:卡片同款逻辑——图键=instrument_category(枚举安全),文字=primary(可自定义);
                       分隔符跟城市段走(城市空=乐器独走无孤立点,空行同理自愈);顺序翻为乐器在前对齐卡片韵律 */}
+                  {/* 1229 生日公开开关(欢哥定稿): 开+已填→🎂+日期拼行尾;未填/关=服务端就不下发,前端零判断 */}
                   <p className="mt-1 flex items-center gap-1 text-[13px] text-[#8A8A8A]">
                     <InstrumentIcon value={profile.instrument_category || ""} size={22} className="shrink-0" />
-                    <span>{instrument}{profile.city ? ` · ${profile.city}` : ""}</span>
+                    <span>{instrument}{profile.city ? ` · ${profile.city}` : ""}{profile.birthday ? ` · 🎂 ${profile.birthday}` : ""}</span>
                   </p>
                 </>
               )}

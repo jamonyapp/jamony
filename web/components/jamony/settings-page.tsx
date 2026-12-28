@@ -34,7 +34,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-4 text-base font-bold text-white">{children}</h2>
 }
 
-function FieldLabel({ children, hint }: { children: React.ReactNode; hint?: string }) {
+function FieldLabel({ children, hint }: { children: React.ReactNode; hint?: React.ReactNode }) { // 1229: hint 放宽为 ReactNode(生日栏要塞开关,纯文本调用点不受影响)
   return (
     <div className="mb-1.5 flex items-center justify-between">
       <label className="text-xs" style={{ color: "#9A9A9A" }}>{children}</label>
@@ -97,6 +97,9 @@ export function SettingsPage() {
   const [pwdSaved, setPwdSaved] = useState(false)
   const [phoneTip, setPhoneTip] = useState(false)
   const [followListPrivate, setFollowListPrivate] = useState(false)
+  const [followToggleErr, setFollowToggleErr] = useState(false) // 1229: 开关即时生效,失败短暂亮红(复用「网络错误」文案)
+  const [birthdayVisible, setBirthdayVisible] = useState(false) // 1229 生日公开开关(他人可见,欢哥定稿)
+  const [birthdayToggleErr, setBirthdayToggleErr] = useState(false)
   const [gender, setGender] = useState("")
   const [birthday, setBirthday] = useState("")
   // 1129 Win 关闭方式（欢哥定稿）: 开=点叉只收进系统托盘 / 关=点叉退出；存在本机, 不跟账号走
@@ -169,6 +172,7 @@ export function SettingsPage() {
     setStyles(user?.styles || [])
     setGender(user?.gender || "")
     setBirthday(user?.birthday || "")
+    setBirthdayVisible(!!user?.birthdayVisible)
     if (user?.id) fetch(`/api/users/${user.id}`).then(r => r.json()).then(d => { if (d.ok) setFollowListPrivate(!!d.user?.follow_list_private) }).catch(() => {})
   }, [ready, loggedIn, user, setShowLoginModal])
 
@@ -198,6 +202,34 @@ export function SettingsPage() {
       if (prev.length >= MAX_STYLES) return prev
       return [...prev, s]
     })
+  }
+
+  // 1229 欢哥定稿: 隐私开关=即时生效(生日公开/关注列表),与「保存修改」解耦——用户心智里开关就是立即的。
+  // 乐观翻转→单独 PATCH 该字段→失败回滚+短暂亮红;不 updateUser(避免触发表单重灌踩掉未保存的编辑)
+  const instantToggle = async (field: "birthdayVisible" | "followListPrivate", next: boolean, revert: () => void) => {
+    try {
+      const res = await fetch(`/api/users/${user.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [field]: next }),
+      })
+      const data = await res.json()
+      if (!data.ok) throw new Error()
+    } catch {
+      revert()
+      const setErr = field === "birthdayVisible" ? setBirthdayToggleErr : setFollowToggleErr
+      setErr(true); setTimeout(() => setErr(false), 3000)
+    }
+  }
+  const toggleBirthdayVisible = () => {
+    const next = !birthdayVisible
+    setBirthdayVisible(next)
+    instantToggle("birthdayVisible", next, () => setBirthdayVisible(!next))
+  }
+  const toggleFollowListPrivate = () => {
+    const next = !followListPrivate
+    setFollowListPrivate(next)
+    instantToggle("followListPrivate", next, () => setFollowListPrivate(!next))
   }
 
   const handleSave = async () => {
@@ -243,7 +275,6 @@ export function SettingsPage() {
           primaryInstrument: finalInstrument,
           instrumentCategory: cat,
           styles,
-          followListPrivate,
           gender,
           birthday,
         }),
@@ -343,8 +374,21 @@ export function SettingsPage() {
                 options={[{ value: "", label: "未设置" }, { value: "male", label: "♂ 男" }, { value: "female", label: "♀ 女" }, { value: "secret", label: "保密" }]} />
             </div>
             <div>
-              <FieldLabel hint="仅自己可见">生日</FieldLabel>
+              {/* 1229 生日公开开关(欢哥定稿文案「他人可见」): 静态标签+滑块,开=紫;即时生效不随保存修改 */}
+              <FieldLabel hint={
+                <span className="flex items-center gap-1.5">
+                  <span>他人可见</span>
+                  <button type="button" onClick={toggleBirthdayVisible}
+                    className="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+                    style={{ background: birthdayVisible ? "#9933FF" : "#2A2A2A" }}
+                    aria-pressed={birthdayVisible}>
+                    <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform"
+                      style={{ transform: birthdayVisible ? "translateX(16px)" : "translateX(0)" }} />
+                  </button>
+                </span>
+              }>生日</FieldLabel>
               <input type="date" className={inputClass} style={{ background: "#141414", borderColor: "#2A2A2A" }} value={birthday} onChange={(e) => setBirthday(e.target.value)} />
+              {birthdayToggleErr && <p className="mt-1 text-xs" style={{ color: "#FF5C5C" }}>网络错误</p>}
             </div>
           </div>
           <div>
@@ -385,8 +429,10 @@ export function SettingsPage() {
           <div className="pr-3">
             <div className="text-sm text-white">关注/粉丝列表仅自己可见</div>
             <div className="mt-0.5 text-xs" style={{ color: "#6A6A6A" }}>开启后，其他用户无法查看你的关注和粉丝列表</div>
+            {followToggleErr && <div className="mt-1 text-xs" style={{ color: "#FF5C5C" }}>网络错误</div>}
           </div>
-          <button type="button" onClick={() => setFollowListPrivate(v => !v)}
+          {/* 1229: 即时生效(欢哥令),不再等「保存修改」 */}
+          <button type="button" onClick={toggleFollowListPrivate}
             className="relative h-6 w-11 shrink-0 rounded-full transition-colors"
             style={{ background: followListPrivate ? "#9933FF" : "#2A2A2A" }}
             aria-pressed={followListPrivate}>

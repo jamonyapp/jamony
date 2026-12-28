@@ -2061,7 +2061,7 @@ app.get('/api/my-active-room', requireAuth, async (req, res) => {
 app.get('/api/me', requireAuth, async (req, res) => {
   try {
     const result = await pool.query(
-      'SELECT id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, restriction, phone, gender, to_char(birthday, \'YYYY-MM-DD\') AS birthday, (password_hash IS NOT NULL) AS has_password, deletion_requested_at FROM users WHERE id=$1',
+      'SELECT id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, restriction, phone, gender, birthday_visible, to_char(birthday, \'YYYY-MM-DD\') AS birthday, (password_hash IS NOT NULL) AS has_password, deletion_requested_at FROM users WHERE id=$1',
       [req.userId]
     )
     if (result.rows.length === 0) return res.status(401).json({ ok: false, msg: '用户不存在' })
@@ -2099,6 +2099,7 @@ app.get('/api/me', requireAuth, async (req, res) => {
         hasPassword: !!u.has_password, // false=短信注册号, 设置页「设置密码」免旧密
         gender: u.gender || '', // 1105 画像: male|female|secret|空(本人原值)
         birthday: u.birthday || '', // 1105 画像: 仅本人可见(by-nickname不下发)
+        birthdayVisible: !!u.birthday_visible, // 1229 生日公开开关: 开+已填→by-nickname 下发
         deletionRequestedAt: u.deletion_requested_at || null, // 1123 注销: 有值=冷静期中(设置页危险区显示)
         plan, // 1207 付费: 有效订阅档位(requireAuth 刚过缓存,零成本)
         promo: !(await getBillingConfig()).enabled, // 1207 付费: true=限时免费期
@@ -2166,6 +2167,7 @@ app.get('/api/users/by-nickname/:nickname', requireAuth, async (req, res) => {
               (SELECT COUNT(*) FROM follows WHERE follower_id = u.id)::int AS following_count,
               EXISTS(SELECT 1 FROM follows WHERE follower_id = $2 AND followee_id = u.id) AS is_following,
               u.follow_list_private, u.gender,
+              CASE WHEN u.birthday_visible AND u.birthday IS NOT NULL THEN to_char(u.birthday, 'YYYY-MM-DD') ELSE NULL END AS birthday, -- 1229 生日公开开关: 开+已填才下发(未填/关=NULL)
               (SELECT s.plan FROM user_subscriptions s
                WHERE s.user_id = u.id AND s.status = 'active' AND s.period_end > NOW()
                ORDER BY s.period_end DESC LIMIT 1) AS plan
@@ -2175,7 +2177,7 @@ app.get('/api/users/by-nickname/:nickname', requireAuth, async (req, res) => {
       return res.status(404).json({ ok: false, msg: '用户不存在' })
     }
     const userRow = result.rows[0]
-    // 1105 画像: 性别仅 male/female 外显(secret/未填=不下发); 生日绝不进他人视图
+    // 1105 画像: 性别仅 male/female 外显(secret/未填=不下发); 生日按开关下发(1229: 开+已填才可见,关/未填=NULL 绝不下发)
     userRow.gender = (userRow.gender === 'male' || userRow.gender === 'female') ? userRow.gender : null
     if (userRow.avatar_url) userRow.avatar_url = userRow.avatar_url.replace('/var/jamony/avatars', '/avatars')
     if (userRow.follow_list_private && req.userId !== userRow.id) {
@@ -2492,7 +2494,7 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
     if (parseInt(id) !== req.userId) {
       return res.status(403).json({ ok: false, msg: '只能修改自己的资料' })
     }
-    const { nickname, bio, signature, city, primaryInstrument, instrumentCategory, styles, avatarIndex, email, followListPrivate, gender, birthday } = req.body
+    const { nickname, bio, signature, city, primaryInstrument, instrumentCategory, styles, avatarIndex, email, followListPrivate, gender, birthday, birthdayVisible } = req.body
 
     const sets = []
     const params = []
@@ -2554,6 +2556,8 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
     if (avatarIndex !== undefined) { sets.push(`avatar_index = $${idx++}`); params.push(avatarIndex) }
     if (email !== undefined) { sets.push(`email = $${idx++}`); params.push(email) }
     if (followListPrivate !== undefined) { sets.push(`follow_list_private = $${idx++}`); params.push(!!followListPrivate) }
+    // 1229 生日公开开关(欢哥令「他人可见」): 默认关=生日绝不下发他人视图(1105 铁律延续); 开且已填才在 by-nickname 下发
+    if (birthdayVisible !== undefined) { sets.push(`birthday_visible = $${idx++}`); params.push(!!birthdayVisible) }
     // 1105 画像: 性别枚举(空串=清除)+生日(空串=清除, 格式与年份合理性校验); 枚举/日期不进机审
     if (gender !== undefined) {
       if (!['male', 'female', 'secret', ''].includes(gender)) {
@@ -2593,7 +2597,7 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
     let result
     try {
       result = await pool.query(
-        `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, follow_list_private, gender, to_char(birthday, 'YYYY-MM-DD') AS birthday`,
+        `UPDATE users SET ${sets.join(', ')} WHERE id = $${idx} RETURNING id, nickname, nickname_updated_at, avatar_index, avatar_url, bio, signature, styles, city, primary_instrument, instrument_category, level, points, follow_list_private, birthday_visible, gender, to_char(birthday, 'YYYY-MM-DD') AS birthday`,
         params
       )
     } catch (e) {
@@ -2629,6 +2633,7 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
         level: u.level,
         points: u.points,
         followListPrivate: !!u.follow_list_private,
+        birthdayVisible: !!u.birthday_visible, // 1229 生日公开开关
         gender: u.gender || '',
         birthday: u.birthday || '',
       }
@@ -8347,7 +8352,7 @@ async function runDeletionSweep() {
         `UPDATE users SET
            phone = 'del:' || id,
            password_hash = NULL, email = NULL, bio = NULL, city = NULL,
-           styles = NULL, birthday = NULL, last_seen_at = NULL,
+           styles = NULL, birthday = NULL, birthday_visible = false, last_seen_at = NULL, -- 1229: 生日连同公开开关一并复位
            primary_instrument = '', gender = '', instrument_category = '', signature = '',
            token_version = token_version + 1,
            deleted_at = NOW()

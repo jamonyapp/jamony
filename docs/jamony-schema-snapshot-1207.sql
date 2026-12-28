@@ -1404,6 +1404,7 @@ CREATE TABLE public.users (
     auto_ban_rounds integer DEFAULT 0 NOT NULL,
     room_violation_present_count integer DEFAULT 0 NOT NULL,
     birthday date,
+    birthday_visible boolean DEFAULT false NOT NULL, -- 1229 生日公开开关(欢哥令「他人可见」): 开+已填→by-nickname 下发
     nickname_updated_at timestamp with time zone,
     rebind_at timestamp with time zone,
     rebind_from_phone character varying(20),
@@ -3692,6 +3693,13 @@ GRANT SELECT(room_violation_present_count) ON TABLE public.users TO jamony_admin
 --
 
 GRANT SELECT(birthday) ON TABLE public.users TO jamony_admin;
+
+
+--
+-- Name: COLUMN users.birthday_visible; Type: ACL; Schema: public; Owner: postgres
+--
+
+GRANT SELECT(birthday_visible) ON TABLE public.users TO jamony_admin;
 
 
 --
