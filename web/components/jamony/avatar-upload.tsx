@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { Camera, Check, Loader2, X } from "lucide-react"
 import { useAuth } from "@/lib/auth-context"
 import { Avatar } from "@/components/jamony/avatar"
+import { InstrumentIcon } from "@/components/jamony/instrument-icon"
 
 const PREVIEW_SIZE = 256
 
@@ -139,6 +140,13 @@ export function AvatarUpload() {
           <Camera className="h-3.5 w-3.5" />
           {user?.avatarUrl ? "更换头像" : "上传头像"}
         </button>
+        {/* 1229 欢哥令: 主页同款资料行上设置页——乐器emoji+文案+城市,头像区随手可查。
+            数据=已保存态(user 对象),保存后随 updateUser 自新;图键=instrument_category(枚举安全),
+            文字=primary(可自定义),分隔符跟城市走(主页 1211 同款:城市空=乐器独走无孤立点) */}
+        <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-[#8A8A8A]">
+          <InstrumentIcon value={user?.instrumentCategory || ""} size={22} className="shrink-0" />
+          <span>{user?.primaryInstrument || ""}{user?.city ? ` · ${user.city}` : ""}</span>
+        </p>
         {imgSrc && (
           <div className="mt-2 flex flex-col gap-2">
             <div className="flex items-center gap-2">
