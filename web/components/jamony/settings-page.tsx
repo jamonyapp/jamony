@@ -173,7 +173,8 @@ export function SettingsPage() {
     setGender(user?.gender || "")
     setBirthday(user?.birthday || "")
     setBirthdayVisible(!!user?.birthdayVisible)
-    if (user?.id) fetch(`/api/users/${user.id}`).then(r => r.json()).then(d => { if (d.ok) setFollowListPrivate(!!d.user?.follow_list_private) }).catch(() => {})
+    // 1229: 两个隐私开关挂载现查同一端点(auth-context user 是登录快照,页面切换不重拉——生日开关曾因此回显旧值)
+    if (user?.id) fetch(`/api/users/${user.id}`).then(r => r.json()).then(d => { if (d.ok) { setFollowListPrivate(!!d.user?.follow_list_private); setBirthdayVisible(!!d.user?.birthday_visible) } }).catch(() => {})
   }, [ready, loggedIn, user, setShowLoginModal])
 
   // 1105 地区改造: IP 猜你所在(ip2region 离线库, 内网/库外 available:false 静默不显示)

@@ -2133,7 +2133,7 @@ app.get('/api/users/:id', requireAuth, async (req, res) => {
               (SELECT COUNT(*) FROM follows WHERE followee_id = u.id)::int AS followers_count,
               (SELECT COUNT(*) FROM follows WHERE follower_id = u.id)::int AS following_count,
               EXISTS(SELECT 1 FROM follows WHERE follower_id = $2 AND followee_id = u.id) AS is_following,
-              u.follow_list_private
+              u.follow_list_private, u.birthday_visible -- 1229: 设置页开关挂载现查(与 follow_list_private 同链;否则 auth-context 旧快照致开关回显过期,欢哥实测)
        FROM users u WHERE u.id = $1`, [id, req.userId]
     )
     if (result.rows.length === 0) {
