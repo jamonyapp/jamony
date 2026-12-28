@@ -155,7 +155,17 @@ export function SettingsPage() {
     const [gl1, gl2] = splitRegion(user?.city || "") ?? ["", ""] // 旧格式(无空格)拆不了=置空(欢哥定稿不做兼容)
     setRegionL1(gl1)
     setRegionL2(gl2)
-    setInstrument(user?.primaryInstrument || "原声吉他")
+    // 1229 回填修复: 自定义乐器四类(弦乐/管乐/民乐/其他)——select 定在类别,自定义名回输入框;
+    // 否则 select=乐器名。原版只回填 primaryInstrument,自定义名(如"三弦儿")不在选项集→select 掉占位
+    // 「选择乐器」+输入框空,保存后/刷新后都显示未保存(实际库已存对,用户卡即新=欢哥实测)。
+    const cat0 = user?.instrumentCategory || ""
+    if (cat0 in CUSTOM_INSTRUMENT_PLACEHOLDER) {
+      setInstrument(cat0)
+      setCustomInstrument(user?.primaryInstrument || "")
+    } else {
+      setInstrument(user?.primaryInstrument || "原声吉他")
+      setCustomInstrument("")
+    }
     setStyles(user?.styles || [])
     setGender(user?.gender || "")
     setBirthday(user?.birthday || "")
