@@ -2606,6 +2606,11 @@ app.patch('/api/users/:id', requireAuth, async (req, res) => {
       return res.status(404).json({ ok: false, msg: '用户不存在' })
     }
 
+    // 1229: 乐器字段变更→在房则补发成员广播(右栏成员卡乐器即时新;头像不走本端点)
+    if (sets.some(s => s.startsWith('primary_instrument =') || s.startsWith('instrument_category ='))) {
+      broadcastMembersIfInRoom(req.userId)
+    }
+
     const u = result.rows[0]
     res.json({
       ok: true,
@@ -2794,6 +2799,7 @@ app.post('/api/users/:id/avatar', requireAuth, avatarUpload.single('avatar'), as
     // 1120 头像缓存拆雷: 物理文件固定路径覆盖(user<id>.<ext>)=同扩展名换头像URL一字不变→浏览器吃缓存旧图(用户卡现查也白查img不重新请求);DB值挂?v=时间戳,各出口replace照常带出→URL必变强制重载;存量无v的URL不受影响(静态服务忽略query)
     const avatarV = `${newPath}?v=${Date.now()}`
     await pool.query('UPDATE users SET avatar_url=$1 WHERE id=$2', [avatarV, req.userId])
+    broadcastMembersIfInRoom(req.userId) // 1229: 房中换头像→右栏房主卡/成员卡即时新(不 await,勿拖保存回执;自带 try/catch)
     res.json({ ok: true, avatarUrl: avatarV.replace('/var/jamony/avatars', '/avatars') })
   } catch (err) {
     console.error('Avatar upload error:', err)
@@ -3444,6 +3450,19 @@ async function broadcastMembers(roomCode, targetSocket = null) {
   } catch (e) {
     console.error('Broadcast members error:', e)
   }
+}
+
+// 1229 欢哥令: 房中改头像/乐器即时广播。此前 members-update 只在成员事件(进出房等)发射,改资料不触发
+// → 右栏房主卡/成员卡吃旧头像,须刷新 jamony(用户卡点开必现查是新的=一新一旧)。接线=改完后若在房,
+// 补发一次 broadcastMembers(混血源 JOIN users 现查,新头像/乐器自动带出),客户端零改动(两卡同吃 members-update)。
+// 宪法核查:资料保存非命脉路径,一次 SELECT+emit 与 join/leave 同款;顺带的 rooms-changed 大厅重拉=无害(乐器也上大厅卡)。
+async function broadcastMembersIfInRoom(userId) {
+  try {
+    const r = await pool.query(
+      `SELECT r.room_code FROM room_members rm JOIN rooms r ON r.id = rm.room_id
+       WHERE rm.user_id = $1 AND r.status <> 'archived'`, [userId])
+    for (const row of r.rows) await broadcastMembers(row.room_code)
+  } catch (e) { console.error('Profile members broadcast error:', e) }
 }
 
 
