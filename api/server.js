@@ -7025,6 +7025,12 @@ app.get('/api/wechat/signature', async (req, res) => {
 })
 
 app.get('/api/version/latest', async (req, res) => {
+  // 1229 下载区工程: 官网页面运行时取版本号(与壳自动更新同源共用)——条件式 CORS 只放官网双域;
+  // 壳探测不带官网 Origin 则不加头,行为与既往分毫不差(微信签名端点同款思路)
+  const org = req.headers.origin
+  if (org === 'https://jamonyapp.com' || org === 'https://www.jamonyapp.com') {
+    res.set('Access-Control-Allow-Origin', org)
+  }
   try {
     const r = await pool.query(`SELECT value FROM site_config WHERE key = 'app_version'`)
     const v = r.rows[0]?.value
@@ -7045,6 +7051,28 @@ app.get('/api/version/latest', async (req, res) => {
   } catch (e) {
     console.error('version/latest error:', e.message)
     res.json({ ok: true, update: false })
+  }
+})
+
+// ===== 官网下载跳转（1229 下载区工程，欢哥裁定）: GET /api/downloads/:platform → 302 OSS 签名 URL =====
+//  链路=官网按钮 → 本端点 → 302 OSS：签名密钥不出后端 + 主站 nginx 日志自动留痕（埋点零新表零前端代码，
+//  admin 看板 download_hits 口径=本路径的 200|302 行，见 recountTrafficStats）。
+//  版本动态跟 site_config.app_version（与壳自动更新链同源）——发版即跟，官网 HTML 不写版本号。
+//  公开端点（官网访客未登录可下）；IP 限流防脚本刷；平台白名单 win|mac。
+app.get('/api/downloads/:platform', async (req, res) => {
+  if (!rateCheck('dl:' + req.ip, 30, 60000)) return res.status(429).json({ ok: false, msg: '请求过于频繁，请稍后再试' })
+  const platform = req.params.platform
+  const key = platform === 'win' ? 'win_file' : platform === 'mac' ? 'mac_file' : null
+  if (!key) return res.status(404).json({ ok: false, msg: '未知平台' })
+  try {
+    const r = await pool.query(`SELECT value FROM site_config WHERE key = 'app_version'`)
+    const v = r.rows[0]?.value
+    if (!v || !v.published || !v[key]) return res.status(404).json({ ok: false, msg: '暂无可用版本' })
+    // 签名有效期 1h：浏览器点击→302→立即开始下载足够；比壳探测的 24h 短=泄漏面更小
+    res.redirect(302, ossSignUrl(v[key], 3600))
+  } catch (e) {
+    console.error('[downloads] redirect error:', e.message)
+    res.status(500).json({ ok: false, msg: '服务器错误' })
   }
 })
 
@@ -8604,7 +8632,8 @@ setInterval(streamSampleScheduler, 60 * 1000).unref()
 setTimeout(streamSampleScheduler, 90 * 1000) // 启动90s首扫(避开启动高峰)
 
 // ===== 流量统计(1024 基建): 每小时重算当日并UPSERT(幂等——重复跑不重复计数) =====
-// 口径: site_pv=官网日志当日非304 GET行数(请求量近似PV); download_hits=主站日志当日 /downloads/ 200请求
+// 口径: site_pv=官网日志当日非304 GET行数(请求量近似PV); download_hits=主站日志当日 /api/downloads/ 的 200|302 请求
+//   (1229 下载区工程: 官网按钮→主站端点→302跳OSS, 一行=一次下载点击; 旧 /downloads/ 静态目录化石已双机清除)
 // 历史由轮转前的历次UPSERT固化入库, 当日数据以最后一次重算为准
 async function recountTrafficStats() {
   try {
@@ -8624,7 +8653,7 @@ async function recountTrafficStats() {
     try {
       const log = await fs.promises.readFile('/var/log/nginx/app.log', 'utf8')  // 1029 异步化（同上）
       for (const line of log.split('\n')) {
-        if (line.includes(logDate) && line.includes('/downloads/') && /"GET /.test(line) && / 200 /.test(line)) dlHits++
+        if (line.includes(logDate) && line.includes('/api/downloads/') && /"GET /.test(line) && / (200|302) /.test(line)) dlHits++
       }
     } catch (e) { /* 文件不存在=0 */ }
     await pool.query(
