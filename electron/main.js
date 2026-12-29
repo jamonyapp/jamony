@@ -235,6 +235,26 @@ async function identifyBindIf(serverIp) {
 // 1102 域名时代：直接 https（一步到位，不吃未来 80 收口的 301）；老包 IP 直连由 nginx default_server 80 兜底
 const WEB_URL = process.env.JAMONY_WEB_URL || 'https://app.jamonyapp.com'
 
+// 1229 体检②: HTML 转义——弹窗里所有网络来文(版本号/changelog/HTTP状态)插入前必过,
+// 把文本变纯文本,杜绝被当代码执行(data: URL 弹窗的注入面根治)
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+// 1229 体检②: openExternal 唯一正字标——协议+域双白名单(https+自家域+微博),
+// ipc 通道与 setWindowOpenHandler 两处共用(原先 ipc 有闸/窗口拦截裸奔=不一致洞)
+function openExternalWhitelisted(url) {
+  try {
+    const u = new URL(url)
+    const ok = u.protocol === 'https:' &&
+      (u.hostname === 'jamonyapp.com' || u.hostname.endsWith('.jamonyapp.com') ||
+       u.hostname === 'weibo.com' || u.hostname.endsWith('.weibo.com'))
+    if (ok) { shell.openExternal(u.toString()); return true }
+    console.log('[jamony] open-external 拒绝非白名单:', url)
+  } catch { console.log('[jamony] open-external URL 解析失败:', url) }
+  return false
+}
+
 // 1102: E2E 隔离用——指定独立 userData 目录，避免源码跑壳与已装客户端抢同一 profile
 // （Chromium LevelDB 单写者；不设此项则默认 ~/Library/Application Support/jamony）
 if (process.env.JAMONY_USER_DATA) app.setPath('userData', process.env.JAMONY_USER_DATA)
@@ -382,19 +402,24 @@ function showUpdateDialog(data) {
     console.log('[jamony] 版本端点无本平台下载地址')
     return
   }
-  // ⚠️ contextIsolation 必须 false——更新弹窗是自生成 data: URL，按钮要 require('electron')
-  // 发 IPC（contextIsolation: true 下 require 不可用=按钮点不动，1031 欢哥实测定罪）
+  // 1229 体检②根治: nodeIntegration 关死+contextBridge 桥(dialog-preload.js)——
+  // 1031「按钮点不动」的正解=配桥而非开 Node;channel 一字不差,主进程监听零改动
   updateWindow = new BrowserWindow({
     width: 400, height: 340, resizable: false, minimizable: false, maximizable: false,
     title: 'jamony 更新', backgroundColor: '#000000', show: false,
     parent: mainWindow, modal: true,
-    webPreferences: { contextIsolation: false, nodeIntegration: true },
+    webPreferences: {
+      preload: path.join(__dirname, 'dialog-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   })
   // 更新日志（1031 欢哥定稿：用户视角不割裂 jamsoul/jamony——一律 jamony；编号列表制）
+  // 1229 体检②: changelog=网络来文,逐项 escapeHtml(文本变纯文本)
   const items = []
   for (const c of (data.changelog || [])) items.push(...(c.items || []))
   const changelogHtml = items.length > 0
-    ? `<div style="color:#888;font-size:11px;margin-bottom:6px">更新内容：</div>` + items.map((i, n) => `<div style="color:#C8C8C8;font-size:12px;line-height:1.7">${n + 1}. ${i}</div>`).join('')
+    ? `<div style="color:#888;font-size:11px;margin-bottom:6px">更新内容：</div>` + items.map((i, n) => `<div style="color:#C8C8C8;font-size:12px;line-height:1.7">${n + 1}. ${escapeHtml(i)}</div>`).join('')
     : '<span style="color:#666;font-size:12px">优化与修复</span>'
   // 1223 B1-R: 副标题只留版本号(尺寸=安装包概念残留,欢哥拍板删)
   updateWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
@@ -415,12 +440,12 @@ function showUpdateDialog(data) {
       .dl-text { color:#888; font-size:11px; margin-top:5px; text-align:center; }
       .dl-hint { color:#666; font-size:10px; margin-top:4px; text-align:center; }
     </style></head><body>
-      <h2>jamony <span class="ver">v${data.version}</span> 可用</h2>
-      <div class="sub">当前版本 v${app.getVersion()}</div>
+      <h2>jamony <span class="ver">v${escapeHtml(data.version)}</span> 可用</h2>
+      <div class="sub">当前版本 v${escapeHtml(app.getVersion())}</div>
       <div class="changelog">${changelogHtml}</div>
       <div class="btns">
-        <button class="btn btn-later" onclick="require('electron').ipcRenderer.send('update-later')">稍后</button>
-        <button class="btn btn-update" id="btnGo" onclick="require('electron').ipcRenderer.send('update-go')">立即更新</button>
+        <button class="btn btn-later" onclick="window.jamonyDialog.updateLater()">稍后</button>
+        <button class="btn btn-update" id="btnGo" onclick="window.jamonyDialog.updateGo()">立即更新</button>
       </div>
       <div class="dl-progress" id="dlProg">
         <div class="dl-bar"><div class="dl-fill" id="dlFill"></div></div>
@@ -456,7 +481,8 @@ function showUpdateDialog(data) {
           lastPaint = now
           const pct = total > 0 ? Math.min(100, Math.floor(received / total * 100)) : 0
           const text = total > 0 ? `正在下载… ${pct}%（${mb(received)}MB / ${mb(total)}MB）` : `正在下载… ${mb(received)}MB`
-          updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='${pct}%';document.getElementById('dlText').textContent='${text}'`).catch(() => {})
+          // 1229 体检②: 注入文本一律 JSON.stringify 造字面量(合法 JS 转义),杜绝字符串拼接越狱
+          updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width=${JSON.stringify(pct + '%')};document.getElementById('dlText').textContent=${JSON.stringify(text)}`).catch(() => {})
         }
         await new Promise((resolve, reject) => {
           const ws = fs.createWriteStream(dlPath)
@@ -469,7 +495,7 @@ function showUpdateDialog(data) {
         })
         paint(true)  // 收尾满帧（防节流吞最后一格）
         // 下载完成态双端统一;随后按平台分流:Mac=自替换脚本 / Win=弹安装器手动装(1224 终稿)
-        if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width='100%';document.getElementById('dlText').textContent='正在完成更新…'`).catch(() => {})
+        if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlFill').style.width=${JSON.stringify('100%')};document.getElementById('dlText').textContent=${JSON.stringify('正在完成更新…')}`).catch(() => {})
         if (process.platform === 'win32') {
           await runWindowsUpdate(dlPath); return  // 1129 顺序保留: 先退干净再开安装器
         }
@@ -477,7 +503,8 @@ function showUpdateDialog(data) {
       } catch (e) {
         console.error('[jamony] 更新下载失败:', e.message)
         // 1223: 失败态=提示+重试(原按钮重新点亮改字;update-go 处理函数每次调用全新闭包,天然可重入)
-        if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlText').textContent='更新失败：${e.message}，请稍后重试';document.getElementById('btnGo').disabled=false;document.getElementById('btnGo').textContent='重试'`).catch(() => {})
+        // 1229 体检②: e.message=网络错误文本(可含引号/尖括号),JSON.stringify 造字面量根治注入
+        if (updateWindow) updateWindow.webContents.executeJavaScript(`document.getElementById('dlText').textContent=${JSON.stringify(`更新失败：${e.message}，请稍后重试`)};document.getElementById('btnGo').disabled=false;document.getElementById('btnGo').textContent=${JSON.stringify('重试')}`).catch(() => {})
       }
     })
   }
@@ -493,7 +520,12 @@ function showUpdateInfoDialog(title, sub) {
     width: 340, height: 168, resizable: false, minimizable: false, maximizable: false,
     title: 'jamony', backgroundColor: '#000000', show: false,
     parent: mainWindow, modal: true,
-    webPreferences: { contextIsolation: false, nodeIntegration: true },
+    // 1229 体检②根治: 同更新窗,桥化+关 Node
+    webPreferences: {
+      preload: path.join(__dirname, 'dialog-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
   })
   infoWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`
     <html><head><meta charset="utf-8"><style>
@@ -504,9 +536,9 @@ function showUpdateInfoDialog(title, sub) {
       .btns { display:flex; margin-top:auto; }
       .btn { flex:1; padding:9px 0; border:none; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; background:linear-gradient(135deg,#00AAFF,#9933FF); color:#fff; }
     </style></head><body>
-      <h2>${title}</h2>
-      <div class="sub">${sub}</div>
-      <div class="btns"><button class="btn" onclick="require('electron').ipcRenderer.send('update-info-ok')">好</button></div>
+      <h2>${escapeHtml(title)}</h2>
+      <div class="sub">${escapeHtml(sub)}</div>
+      <div class="btns"><button class="btn" onclick="window.jamonyDialog.infoOk()">好</button></div>
     </body></html>
   `)}`)
   infoWindow.once('closed', () => { infoWindow = null })
@@ -751,8 +783,9 @@ function createWindow() {
   // jamony 1209: 渲染进程 window.open 一律转系统浏览器（拒开 Electron 裸子窗）。
   // 缘由: 支付宝 page.pay 收银台链接 window.open 会开 Electron 裸窗=白屏（支付宝网关拒裸 WebView, 0.1 实弹抓获）;
   // 一切外链（支付收银台/将来网页跳转）的正字标=系统浏览器, 与帮助菜单 openExternal 同源。
+  // 1229 体检②: 与 ipc 通道同闸——openExternalWhitelisted 协议+域双白名单(原先此处裸开)
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    openExternalWhitelisted(url)
     return { action: 'deny' }
   })
 
@@ -1342,14 +1375,8 @@ ipcMain.on('net-offline', () => { respawn.onNetOffline() })
 // 1110 分享外链: 渲染进程请求跳系统浏览器(微博分享页等)——壳内 webRequest 白名单会拦外域,
 // openExternal 不经渲染进程加载;主进程侧协议+域白名单再验一次,防 IPC 被污染打开任意页
 ipcMain.on('open-external', (_event, url) => {
-  try {
-    const u = new URL(url)
-    const ok = u.protocol === 'https:' &&
-      (u.hostname === 'jamonyapp.com' || u.hostname.endsWith('.jamonyapp.com') ||
-       u.hostname === 'weibo.com' || u.hostname.endsWith('.weibo.com'))
-    if (ok) shell.openExternal(u.toString())
-    else console.log('[jamony] open-external 拒绝非白名单:', url)
-  } catch { console.log('[jamony] open-external URL 解析失败:', url) }
+  // 1229 体检②: 抽共用 openExternalWhitelisted(与 setWindowOpenHandler 同闸)
+  openExternalWhitelisted(url)
 })
 
 // jamony 08-27 调试: 手动弹 jamsoul 反馈保护弹窗（验收用, testfeedback 指令走 stdin）

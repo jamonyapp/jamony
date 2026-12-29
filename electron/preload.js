@@ -94,7 +94,9 @@ contextBridge.exposeInMainWorld('jamonyAPI', {
 })
 
 // 拦截网页的 window.postMessage，如果内容是 JOIN_ROOM 则转发到主进程
+// 1229 体检②: 只信同源消息——异源帧伪造 JOIN_ROOM 的面关死
 window.addEventListener('message', (event) => {
+  if (event.origin !== window.location.origin) return
   if (event.data && event.data.type === 'JOIN_ROOM') {
     console.log('[preload] Intercepted JOIN_ROOM via postMessage:', event.data.payload)
     ipcRenderer.send('join-room', event.data.payload)
