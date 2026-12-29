@@ -51,6 +51,11 @@ function CategoryListInner() {
   const { user } = useAuth()
   const [allTracks, setAllTracks] = useState<Track[]>([])
   const [loaded, setLoaded] = useState(false)
+  // 1230 欢哥令: 真·无限滚动(滚动到底向服务器取下一页,旧形态=一次全量+本地渐进,api 默认 20 条
+  // 封顶→「只有 20 个作品」假象);serverTotal=服务器总数,page=已加载页
+  const [serverTotal, setServerTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [tab, setTab] = useState<Tab>(resolveTabFromUrl)
   const [query, setQuery] = useState("")
   const [style, setStyle] = useState(ALL)
@@ -68,37 +73,57 @@ function CategoryListInner() {
     router.replace(`/library${qs}`, { scroll: false })
   }
 
-  // 从 API 读取作品
-  const fetchWorks = () => {
-    const uidQ = user?.id ? `?userId=${user.id}` : ""
-    fetch(`/api/works${uidQ}`)
+  // 从 API 读取作品(1230: 分页化——replace=回第一页重拉(实时刷新/首载),append=追加下一页)
+  const mapWorks = (works: any[], offset: number): Track[] =>
+    works.map((w: any, i: number) => ({
+      id: String(w.id),
+      title: w.title,
+      author: w.author,
+      type: w.type,
+      nature: w.nature,
+      styles: w.styles || [],
+      instruments: w.instruments || [],
+      plays: w.plays,
+      likes: w.likes,
+      comments: w.comments,
+      duration: w.duration,
+      gradient: w.coverGradient || GRADIENTS[(offset + i) % GRADIENTS.length],
+      date: w.date || "",
+      members: w.members || [],
+      coverImage: w.coverImage || "",
+      mp3Url: w.mp3Url || "",
+      isLiked: w.isLiked || false,
+    }))
+
+  const loadPage = (p: number, replace: boolean) => {
+    if (!replace && loadingMore) return
+    if (!replace) setLoadingMore(true)
+    fetch(`/api/works?limit=20&page=${p}`)
       .then(r => r.json())
       .then(data => {
         if (!data.ok) return
-        const mapped: Track[] = data.works.map((w: any, i: number) => ({
-          id: String(w.id),
-          title: w.title,
-          author: w.author,
-          type: w.type,
-          nature: w.nature,
-          styles: w.styles || [],
-          instruments: w.instruments || [],
-          plays: w.plays,
-          likes: w.likes,
-          comments: w.comments,
-          duration: w.duration,
-          gradient: w.coverGradient || GRADIENTS[i % GRADIENTS.length],
-          date: w.date || "",
-          members: w.members || [],
-          coverImage: w.coverImage || "",
-          mp3Url: w.mp3Url || "",
-          isLiked: w.isLiked || false,
-        }))
-        setAllTracks(mapped)
-        setQueue(mapped)
+        const mapped = mapWorks(data.works || [], replace ? 0 : allTracks.length)
+        if (replace) {
+          setAllTracks(mapped)
+          setQueue(mapped)
+          setPage(1)
+        } else {
+          // 按 id 去重(服务器排序变动/并发刷新兜底);queue=全部已加载(与原语义一致)
+          const seen = new Set(allTracks.map(t => t.id))
+          const fresh = mapped.filter(t => !seen.has(t.id))
+          if (fresh.length === 0) { setServerTotal(allTracks.length); return }
+          setAllTracks([...allTracks, ...fresh])
+          setQueue([...allTracks, ...fresh])
+          setPage(p)
+        }
+        setServerTotal(Number(data.total) || 0)
         setLoaded(true)
+        setLoadingMore(false)
       })
+      .catch(() => setLoadingMore(false))
   }
+
+  const fetchWorks = () => loadPage(1, true)
 
   // 1030 实时化：works-changed（发表审毕/自动下架/后台下架恢复）秒级重拉；
   // 不加轮询——计数类变化维持原节奏（setQueue 是 player-context 稳定引用，从依赖中去掉）
@@ -126,23 +151,26 @@ function CategoryListInner() {
   }, [tab, query, style, nature, instrument])
 
   const shown = filtered.slice(0, visible)
-  const hasMore = visible < filtered.length
+  // 1230: 数据源双层——本地渐进未完 OR 服务器还有下一页
+  const hasMoreLocal = visible < filtered.length
+  const hasMoreServer = allTracks.length < serverTotal
+  const hasMore = hasMoreLocal || hasMoreServer
 
-  // 无限滚动
+  // 无限滚动(1230: 本地渐进优先,本地铺完而服务器还有→取下一页追加)
   useEffect(() => {
     const el = sentinelRef.current
     if (!el || !hasMore) return
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting) {
-          setVisible((v) => v + PAGE_SIZE)
-        }
+        if (!entries[0].isIntersecting) return
+        if (hasMoreLocal) setVisible((v) => v + PAGE_SIZE)
+        else loadPage(page + 1, false)
       },
       { rootMargin: "200px" },
     )
     observer.observe(el)
     return () => observer.disconnect()
-  }, [hasMore, shown.length])
+  }, [hasMore, hasMoreLocal, page, shown.length])
 
   return (
     <div className="min-h-screen bg-black pb-28">
