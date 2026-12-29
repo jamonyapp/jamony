@@ -2408,46 +2408,6 @@ app.get('/api/tracks/by-author/:authorName', requireAuth, async (req, res) => {
   }
 })
 
-// ========== 更新作品 ==========
-app.patch('/api/tracks/:id', async (req, res) => {
-  try {
-    const { id } = req.params
-    const { title, styles } = req.body
-
-    let sets = []
-    let params = []
-    let idx = 1
-
-    if (title) {
-      sets.push(`title = $${idx++}`)
-      params.push(title)
-    }
-    if (styles) {
-      sets.push(`styles = $${idx++}`)
-      params.push('{' + styles.join(',') + '}')
-    }
-
-    if (sets.length === 0) {
-      return res.status(400).json({ ok: false, msg: '没有要更新的字段' })
-    }
-
-    params.push(id)
-    const result = await pool.query(
-      `UPDATE tracks SET ${sets.join(', ')} WHERE id = $${idx} RETURNING *`,
-      params
-    )
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ ok: false, msg: '作品不存在' })
-    }
-
-    res.json({ ok: true, track: result.rows[0] })
-  } catch (err) {
-    console.error('Track update error:', err)
-    res.status(500).json({ ok: false, msg: '服务器错误' })
-  }
-})
-
 // ========== 删除作品 ==========
 app.delete('/api/tracks/:id', requireAuth, async (req, res) => {
   try {
