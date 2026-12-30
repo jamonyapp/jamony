@@ -25,6 +25,7 @@ export function AvatarUpload() {
   const [dragging, setDragging] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState("")
+  const [justSaved, setJustSaved] = useState(false)
 
   function onSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -106,6 +107,9 @@ export function AvatarUpload() {
       }
       updateUser({ avatarUrl: data.avatarUrl })
       setImgSrc(null)
+      // 1231 欢哥定稿文案: 成功反馈 toast
+      setJustSaved(true)
+      setTimeout(() => setJustSaved(false), 2000)
     } catch {
       setError("网络错误")
     } finally {
@@ -140,6 +144,12 @@ export function AvatarUpload() {
           <Camera className="h-3.5 w-3.5" />
           {user?.avatarUrl ? "更换头像" : "上传头像"}
         </button>
+        {justSaved && (
+          <span className="ml-2 inline-flex items-center gap-1 text-xs" style={{ color: "#55CC77" }}>
+            <Check className="h-3.5 w-3.5" />
+            头像已更新
+          </span>
+        )}
         {/* 1229 欢哥令: 主页同款资料行上设置页——乐器emoji+文案+城市,头像区随手可查。
             数据=已保存态(user 对象),保存后随 updateUser 自新;图键=instrument_category(枚举安全),
             文字=primary(可自定义),分隔符跟城市走(主页 1211 同款:城市空=乐器独走无孤立点) */}
