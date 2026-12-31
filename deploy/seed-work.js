@@ -48,9 +48,10 @@ const dryRun = args.includes('--dry-run')
 const cfgPath = args.find(a => !a.startsWith('--'))
 if (!cfgPath) { console.error('用法: node seed-work.js <config.json> [--dry-run]'); process.exit(1) }
 const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'))
-for (const k of ['mp3', 'title', 'style', 'description', 'publishedAt', 'publisher', 'authors', 'roomName']) {
+for (const k of ['mp3', 'title', 'style', 'publishedAt', 'publisher', 'authors', 'roomName']) {
   if (!cfg[k]) { console.error(`config 缺字段: ${k}`); process.exit(1) }
 }
+if (cfg.description === undefined) cfg.description = '' // 介绍可空(0102 欢哥口径)
 if (!cfg.plays && cfg.plays !== 0) cfg.plays = 0
 
 // ---------- 时长实测 ----------

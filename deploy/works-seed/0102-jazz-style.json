@@ -1,0 +1,16 @@
+{
+  "mp3": "/tmp/jamony-works-staging/UB_JazzChords.mp3",
+  "title": "jazz style",
+  "style": "爵士",
+  "description": "",
+  "publishedAt": "2026-12-12T22:47:13+08:00",
+  "publisher": 75,
+  "authors": [
+    { "user_id": 75 },
+    { "user_id": 13 },
+    { "user_id": 15 },
+    { "user_id": 0 }
+  ],
+  "roomName": "周六爵士局",
+  "plays": 4
+}
