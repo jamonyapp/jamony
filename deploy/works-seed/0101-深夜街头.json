@@ -1,0 +1,15 @@
+{
+  "mp3": "/Users/rainbowtube/Desktop/jamony初始作品库铺设/候选1_摇滚grunge_吉他_3分12.mp3",
+  "title": "深夜街头",
+  "style": "摇滚",
+  "description": "即兴录的一段,鼓是looper放的program。",
+  "publishedAt": "2026-12-26T23:41:07+08:00",
+  "publisher": 30,
+  "authors": [
+    { "user_id": 30 },
+    { "user_id": 60 },
+    { "user_id": 0 }
+  ],
+  "roomName": "周六夜即兴",
+  "plays": 5
+}

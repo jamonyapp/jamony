@@ -45,6 +45,9 @@ deploy/*
 !deploy/build-web.sh
 !deploy/deploy-web.sh
 !deploy/deploy-api.sh
+!deploy/seed-work.js
+!deploy/seed-work.md
+!deploy/works-seed/
 build-gui/
 build-nox/
 jamulus.sln
